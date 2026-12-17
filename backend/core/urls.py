@@ -1,3 +1,22 @@
 from django.urls import path
-from .views import ProfileView,CVList,CVDetail,LetterList,LetterDetail,Templates,GenerateCV,GenerateLetter,SubscriptionView,DevActivate,CVExport,LetterExport,Dashboard
-urlpatterns=[path("profile/",ProfileView.as_view()),path("dashboard/",Dashboard.as_view()),path("templates/",Templates.as_view()),path("cvs/",CVList.as_view()),path("cvs/<int:pk>/",CVDetail.as_view()),path("cvs/<int:pk>/export/",CVExport.as_view()),path("letters/",LetterList.as_view()),path("letters/<int:pk>/",LetterDetail.as_view()),path("letters/<int:pk>/export/",LetterExport.as_view()),path("ai/generate-cv/",GenerateCV.as_view()),path("ai/generate-letter/",GenerateLetter.as_view()),path("subscription/",SubscriptionView.as_view()),path("subscription/dev-activate/",DevActivate.as_view())]
+
+from .views import (AccountView, CVDetail, CVExport, CVList, Dashboard, DevActivate, GenerateCV, GenerateLetter,
+                    Health, LetterDetail, LetterExport, LetterList, ProfileView, SubscriptionView, Templates)
+
+urlpatterns = [
+    path("health/", Health.as_view()),
+    path("account/", AccountView.as_view()),
+    path("profile/", ProfileView.as_view()),
+    path("dashboard/", Dashboard.as_view()),
+    path("templates/", Templates.as_view()),
+    path("cvs/", CVList.as_view()),
+    path("cvs/<int:pk>/", CVDetail.as_view()),
+    path("cvs/<int:pk>/export/", CVExport.as_view()),
+    path("letters/", LetterList.as_view()),
+    path("letters/<int:pk>/", LetterDetail.as_view()),
+    path("letters/<int:pk>/export/", LetterExport.as_view()),
+    path("ai/generate-cv/", GenerateCV.as_view()),
+    path("ai/generate-letter/", GenerateLetter.as_view()),
+    path("subscription/", SubscriptionView.as_view()),
+    path("subscription/dev-activate/", DevActivate.as_view()),
+]
