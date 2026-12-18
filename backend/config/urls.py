@@ -11,3 +11,7 @@ urlpatterns = [
     path("api/auth/token/refresh/", TokenRefreshView.as_view()),
     path("api/", include("core.urls")),
 ]
+{
+  "message": "CareerForge AI API is running successfully",
+  "status": "online"
+}
