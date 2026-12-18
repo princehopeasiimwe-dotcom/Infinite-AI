@@ -1,5 +1,6 @@
 from django.contrib import admin
 from django.urls import include, path
+from django.http import JsonResponse
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from core.views import LoginView, RegisterView
@@ -11,7 +12,15 @@ urlpatterns = [
     path("api/auth/token/refresh/", TokenRefreshView.as_view()),
     path("api/", include("core.urls")),
 ]
-{
-  "message": "CareerForge AI API is running successfully",
-  "status": "online"
-}
+def home(request):
+    return JsonResponse({
+        "message": "CareerForge AI API is running successfully",
+        "status": "online"
+    })
+
+
+urlpatterns = [
+    path("", home, name="home"),
+    path("admin/", admin.site.urls),
+
+]
