@@ -35,7 +35,11 @@ if not SECRET_KEY:
     else:
         raise ImproperlyConfigured("SECRET_KEY must be set when DEBUG is False.")
 
-ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "127.0.0.1,localhost")
+ALLOWED_HOSTS = [
+    "localhost",
+    "127.0.0.1",
+    "infinite-ai-xlh4.onrender.com",
+]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
