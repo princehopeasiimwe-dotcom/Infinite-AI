@@ -114,12 +114,14 @@ def letter_parts(profile, content):
     paragraphs = content.get("paragraphs") if isinstance(content.get("paragraphs"), list) else []
     return {
         "recipient": _s(content.get("recipient")) or "Hiring Manager",
+        "recipient_address": _s(content.get("recipient_address")),
         "subject": _s(content.get("subject")) or "Application",
         "greeting": _s(content.get("greeting")) or "Dear Hiring Manager,",
         "paragraphs": [_s(p) for p in paragraphs if _s(p)],
         "closing": _s(content.get("closing")) or "Yours faithfully,",
         "signature": _s(content.get("signature")) or profile.full_name,
-        "date": timezone.localdate().strftime("%d %B %Y").lstrip("0"),
+        # The date stamped when the letter was written (editable); older letters fall back to today.
+        "date": _s(content.get("date")) or f"{timezone.localdate().day} {timezone.localdate():%B %Y}",
     }
 
 
@@ -190,7 +192,8 @@ def make_pdf(profile, content, kind="cv", marked=True, email="", template=None):
                     story += [Paragraph(_p(b), bullet, bulletText="•") for b in e["bullets"]]
     else:
         lp = letter_parts(profile, content)
-        story += [Spacer(1, 18), Paragraph(_p(lp["date"]), letter), Paragraph(_p(lp["recipient"]), letter),
+        to = _join([lp["recipient"], lp["recipient_address"]], "\n")
+        story += [Spacer(1, 18), Paragraph(_p(lp["date"]), letter), Paragraph(_p(to), letter),
                   Paragraph(_p(lp["subject"]), letter_bold), Paragraph(_p(lp["greeting"]), letter)]
         story += [Paragraph(_p(t), letter) for t in lp["paragraphs"]]
         story += [Paragraph(_p(lp["closing"]), letter), Spacer(1, 18), Paragraph(_p(lp["signature"]), letter)]
@@ -257,7 +260,8 @@ def make_docx(profile, content, kind="cv", marked=True, email="", template=None)
     else:
         lp = letter_parts(profile, content)
         d.add_paragraph(lp["date"])
-        d.add_paragraph(lp["recipient"])
+        for line in _join([lp["recipient"], lp["recipient_address"]], "\n").split("\n"):
+            d.add_paragraph(line)
         d.add_paragraph().add_run(lp["subject"]).bold = True
         d.add_paragraph(lp["greeting"])
         for t in lp["paragraphs"]:
