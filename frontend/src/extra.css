@@ -40,3 +40,15 @@
 .advert .row{margin-top:2px}.advert img{max-width:140px;max-height:100px;border-radius:7px;border:1px solid #e8edf3;object-fit:cover}
 .advert input[type=file]{display:none}
 .btn-file{cursor:pointer}
+/* --- Document preview --- */
+.tabs button{display:inline-flex;align-items:center;gap:6px}
+.paper-wrap{background:#e9eef4;border-radius:11px;padding:24px 12px;margin:12px 0 20px;overflow-x:auto}
+.paper{position:relative;background:white;max-width:794px;min-height:600px;margin:0 auto;padding:48px 52px;box-shadow:0 4px 18px rgba(16,42,67,.15);color:#1a1a1a;font:13px/1.55 Georgia,'Times New Roman',serif;overflow:hidden}
+.paper p{margin:4px 0}.paper hr{border:0;border-top:1px solid #333;margin:10px 0 6px}
+.pv-name{font:700 26px Georgia,serif;margin:0;color:#111}.pv-role{font-size:14px;color:#444;margin:2px 0}.pv-contact{font-size:11px;color:#555}
+.pv-sec{margin-top:14px}.pv-sec h3{font:700 11.5px Georgia,serif;letter-spacing:1.2px;text-transform:uppercase;border-bottom:1px solid #bbb;padding-bottom:3px;margin:0 0 7px}
+.pv-item{margin-bottom:9px}.pv-head{display:flex;justify-content:space-between;gap:12px}.pv-head span{color:#555;white-space:nowrap;font-size:12px}
+.paper em{color:#555;font-size:12px}.paper ul{margin:4px 0 0 18px;padding:0}.paper li{margin:2px 0}
+.pv-letter p{margin:0 0 12px}
+.pv-mark{position:absolute;inset:0;display:grid;place-items:center;font:800 78px Manrope,sans-serif;color:rgba(0,0,0,.05);transform:rotate(-30deg);pointer-events:none;white-space:nowrap}
+@media(max-width:650px){.paper{padding:26px 20px}.pv-name{font-size:21px}}
