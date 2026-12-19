@@ -23,7 +23,7 @@ export default function Landing() {
   return (
     <div className="landing">
       <header className="land-top">
-        <Link to="/" className="land-brand"><span className="brand-icon"><FileText size={18} /></span>CareerForge <i>AI</i></Link>
+        <Link to="/" className="land-brand"><span className="brand-icon"><FileText size={18} /></span> INFINITE <i>AI</i></Link>
         <nav>
           {user
             ? <Link className="primary" to="/dashboard">Open my workspace</Link>
