@@ -12,6 +12,7 @@ import Dashboard from "./pages/Dashboard";
 import Profile from "./pages/Profile";
 import Builder from "./pages/Builder";
 import Documents from "./pages/Documents";
+import Jobs from "./pages/Jobs";
 import Editor from "./pages/Editor";
 import Subscription from "./pages/Subscription";
 import Account from "./pages/Account";
@@ -34,6 +35,7 @@ function RoutesApp() {
       <Route element={<Guard><Layout /></Guard>}>
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="profile" element={<Profile />} />
+        <Route path="jobs" element={<Jobs />} />
         <Route path="builder" element={<Builder />} />
         <Route path="documents" element={<Documents />} />
         <Route path="documents/:kind/:id" element={<Editor />} />
