@@ -40,6 +40,7 @@ export default function Dashboard() {
           <h2>Start creating</h2>
           <Link className="action" to="/profile">Build your career profile <span>Add education, skills and experience →</span></Link>
           <Link className="action" to="/builder">Generate a tailored CV <span>Target a specific role →</span></Link>
+          <Link className="action" to="/builder?advert=1">Snap or upload a job advert <span>Photograph a notice or flyer and apply →</span></Link>
           <Link className="action" to="/builder?type=letter">Write an application letter <span>Create a matching letter →</span></Link>
         </section>
         <section className="panel tinted">
