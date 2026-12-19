@@ -1,5 +1,5 @@
 import React from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "./AuthContext";
 import Layout from "./components/Layout";
 import Login from "./pages/Login";
@@ -7,6 +7,7 @@ import Register from "./pages/Register";
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
 import VerifyEmail from "./pages/VerifyEmail";
+import Landing from "./pages/Landing";
 import Dashboard from "./pages/Dashboard";
 import Profile from "./pages/Profile";
 import Builder from "./pages/Builder";
@@ -16,19 +17,22 @@ import Subscription from "./pages/Subscription";
 import Account from "./pages/Account";
 
 function Guard({ children }) {
-  return useAuth().user ? children : <Navigate to="/login" replace />;
+  const location = useLocation();
+  // Remember where the visitor was going so sign-in can send them straight there.
+  return useAuth().user ? children : <Navigate to="/login" replace state={{ from: location }} />;
 }
 
 function RoutesApp() {
   return (
     <Routes>
+      <Route path="/" element={<Landing />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/verify-email" element={<VerifyEmail />} />
-      <Route path="/" element={<Guard><Layout /></Guard>}>
-        <Route index element={<Dashboard />} />
+      <Route element={<Guard><Layout /></Guard>}>
+        <Route path="dashboard" element={<Dashboard />} />
         <Route path="profile" element={<Profile />} />
         <Route path="builder" element={<Builder />} />
         <Route path="documents" element={<Documents />} />
