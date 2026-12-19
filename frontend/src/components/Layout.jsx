@@ -1,11 +1,11 @@
 import React from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { FileText, LayoutDashboard, UserRound, FolderOpen, Crown, LogOut, Sparkles, Settings } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import VerifyBanner from "./VerifyBanner";
 
 const links = [
-  [LayoutDashboard, "Overview", "/"],
+  [LayoutDashboard, "Overview", "/dashboard"],
   [UserRound, "My profile", "/profile"],
   [Sparkles, "Create documents", "/builder"],
   [FolderOpen, "My documents", "/documents"],
@@ -19,18 +19,18 @@ export default function Layout() {
   return (
     <div className="shell">
       <aside className="sidebar">
-        <div className="brand"><span className="brand-icon"><FileText /></span>INFINITE <i>AI</i></div>
+        <Link to="/" className="brand"><span className="brand-icon"><FileText /></span>CareerForge <i>AI</i></Link>
         <p className="side-label">WORKSPACE</p>
         <nav>
           {links.map(([Icon, name, to]) => (
-            <NavLink end={to === "/"} key={to} to={to} className={({ isActive }) => (isActive ? "nav active" : "nav")}>
+            <NavLink key={to} to={to} className={({ isActive }) => (isActive ? "nav active" : "nav")}>
               <Icon size={18} />{name}
             </NavLink>
           ))}
         </nav>
         <div className="side-bottom">
           <b>{user}</b>
-          <button onClick={() => { logout(); nav("/login"); }}><LogOut size={15} /> Sign out</button>
+          <button onClick={() => { logout(); nav("/"); }}><LogOut size={15} /> Sign out</button>
         </div>
       </aside>
       <main>
