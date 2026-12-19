@@ -663,3 +663,218 @@ class AdvertAndBannerTests(Base):
     @override_settings(AI_API_KEY="", REQUIRE_VERIFIED_EMAIL=True)
     def test_banner_flag_is_off_in_demo_mode(self):
         self.assertFalse(self.client.get("/api/account/").data["verification_required"])
+
+
+class LetterDateTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.user = self.make_user()
+        self.login(self.user)
+        self.full_profile()
+
+    def make_letter(self):
+        r = self.client.post("/api/ai/generate-letter/", {"target_role": "Analyst", "company": "Acme"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.data
+
+    def test_letter_is_stamped_with_todays_date_by_the_server(self):
+        from django.utils import timezone
+        today = timezone.localdate()
+        letter = self.make_letter()
+        self.assertEqual(letter["content"]["date"], f"{today.day} {today:%B %Y}")
+
+    def test_date_and_address_survive_editing_and_reach_the_pdf(self):
+        letter = self.make_letter()
+        content = dict(letter["content"], date="2 January 2027", recipient_address="P.O. Box 7, Kampala")
+        r = self.client.patch(f"/api/letters/{letter['id']}/", {"content": content}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.data["content"]["date"], "2 January 2027")
+        self.assertEqual(r.data["content"]["recipient_address"], "P.O. Box 7, Kampala")
+        text = pdf_text(self.client.get(f"/api/letters/{letter['id']}/export/?format=pdf"))
+        self.assertIn("2 January 2027", text)
+        self.assertIn("P.O. Box 7, Kampala", text)
+
+    @override_settings(AI_API_KEY="k")
+    def test_ai_date_is_ignored_and_address_comes_only_from_the_ai_output(self):
+        fake = {"recipient": "Acme Ltd", "recipient_address": "Plot 1, Kampala Road", "subject": "S",
+                "greeting": "Dear Hiring Manager,", "paragraphs": ["P"], "closing": "Yours faithfully,",
+                "date": "1 January 1999"}
+        with patch("core.ai._call_model", return_value=fake):
+            r = self.client.post("/api/ai/generate-letter/", {"target_role": "Analyst", "company": "Acme"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertNotEqual(r.data["content"]["date"], "1 January 1999")
+        self.assertEqual(r.data["content"]["recipient_address"], "Plot 1, Kampala Road")
+
+
+# --- Job feeds ----------------------------------------------------------------------------------
+from datetime import timedelta  # noqa: E402
+
+from django.utils import timezone  # noqa: E402
+
+from .jobs import refresh_jobs  # noqa: E402
+from .matching import profile_terms, score_job  # noqa: E402
+from .models import Job  # noqa: E402
+
+RELIEFWEB_REPLY = {"data": [
+    {"id": "4501", "fields": {
+        "title": "Data Analyst - Kampala", "url": "https://reliefweb.int/job/4501/data-analyst",
+        "body": "We need a data analyst with Python and Microsoft Excel skills.",
+        "date": {"created": "2026-12-10T08:00:00+00:00", "closing": "2099-01-31T00:00:00+00:00"},
+        "source": [{"name": "Acme Relief"}], "city": [{"name": "Kampala"}], "country": [{"name": "Uganda"}]}},
+    {"id": "4502", "fields": {"title": "No url here"}},  # unusable: skipped
+]}
+JOOBLE_REPLY = {"totalCount": 2, "jobs": [
+    {"title": "Registered Nurse", "location": "Kampala", "snippet": "Nursing role in a busy hospital.",
+     "salary": "", "source": "x.com", "type": "Full-time", "link": "https://jooble.org/desc/111",
+     "company": "Mulago Clinic", "updated": "2026-12-12T00:00:00.0000000", "id": 111},
+    {"title": "", "link": "https://jooble.org/desc/112"},  # unusable: skipped
+]}
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self.payload
+
+
+def fake_post(url, **kwargs):
+    return FakeResponse(RELIEFWEB_REPLY if "reliefweb" in url else JOOBLE_REPLY)
+
+
+@override_settings(RELIEFWEB_APPNAME="infinite-ai-test", JOOBLE_API_KEY="secret-key", JOOBLE_KEYWORDS=["nurse"])
+class JobFeedTests(Base):
+    def test_refresh_stores_normalised_jobs_and_skips_unusable_ones(self):
+        with patch("core.job_sources.httpx.post", side_effect=fake_post):
+            summary = refresh_jobs()
+        self.assertEqual(summary["reliefweb"]["fetched"], 1)
+        self.assertEqual(summary["jooble"]["fetched"], 1)
+        rw = Job.objects.get(source="reliefweb")
+        self.assertEqual((rw.title, rw.company, rw.location), ("Data Analyst - Kampala", "Acme Relief", "Kampala, Uganda"))
+        self.assertIsNotNone(rw.posted_at)
+        self.assertEqual(Job.objects.get(source="jooble").external_id, "111")
+
+    def test_refresh_twice_does_not_duplicate(self):
+        with patch("core.job_sources.httpx.post", side_effect=fake_post):
+            refresh_jobs()
+            summary = refresh_jobs()
+        self.assertEqual(Job.objects.count(), 2)
+        self.assertEqual(summary["reliefweb"]["new"], 0)
+
+    def test_one_feed_failing_does_not_stop_the_other(self):
+        def flaky(url, **kwargs):
+            if "reliefweb" in url:
+                raise RuntimeError("down")
+            return fake_post(url)
+        with patch("core.job_sources.httpx.post", side_effect=flaky):
+            summary = refresh_jobs()
+        self.assertTrue(summary["reliefweb"]["error"])
+        self.assertEqual(summary["jooble"]["fetched"], 1)
+        self.assertEqual(Job.objects.count(), 1)
+
+    def test_api_key_never_appears_in_error_messages(self):
+        with patch("core.job_sources.httpx.post", side_effect=RuntimeError("https://jooble.org/api/secret-key")):
+            summary = refresh_jobs("jooble")
+        self.assertNotIn("secret-key", str(summary))
+
+    @override_settings(RELIEFWEB_APPNAME="", JOOBLE_API_KEY="")
+    def test_without_keys_nothing_happens_and_nothing_crashes(self):
+        summary = refresh_jobs()
+        self.assertEqual((summary["reliefweb"]["fetched"], summary["jooble"]["fetched"]), (0, 0))
+        self.assertIn("not set", summary["reliefweb"]["error"])
+
+    def test_expired_jobs_are_retired(self):
+        Job.objects.create(source="x", external_id="1", title="Old", url="https://e.com/1",
+                           closing_at=timezone.now() - timedelta(days=1))
+        Job.objects.create(source="x", external_id="2", title="Open", url="https://e.com/2",
+                           closing_at=timezone.now() + timedelta(days=5))
+        with patch("core.job_sources.httpx.post", side_effect=fake_post):
+            refresh_jobs("jooble")
+        self.assertEqual(sorted(Job.objects.filter(is_active=True).values_list("title", flat=True)), ["Open", "Registered Nurse"])
+        self.assertFalse(Job.objects.get(title="Old").is_active)
+
+    def test_jooble_query_count_is_capped(self):
+        with override_settings(JOOBLE_KEYWORDS=["a", "b", "c", "d"], JOOBLE_MAX_QUERIES=2), \
+                patch("core.job_sources.httpx.post", side_effect=fake_post) as post:
+            refresh_jobs("jooble")
+        self.assertEqual(post.call_count, 2)
+
+
+class JobMatchingTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.user = self.make_user()
+        self.login(self.user)
+        self.client.patch("/api/profile/", {"full_name": "Amy", "headline": "Data Analyst", "location": "Kampala, Uganda",
+                                            "skills": ["Python", "Microsoft Excel", "Java"],
+                                            "experience": [{"role": "Data Intern", "company": "Acme"}]}, format="json")
+        self.analyst = Job.objects.create(source="s", external_id="1", title="Data Analyst", location="Kampala, Uganda",
+                                          description="Python and Microsoft Excel required.", url="https://e.com/1")
+        self.nurse = Job.objects.create(source="s", external_id="2", title="Registered Nurse", location="Gulu",
+                                        description="Ward duties.", url="https://e.com/2")
+        self.js = Job.objects.create(source="s", external_id="3", title="Web developer", location="Gulu",
+                                     description="JavaScript and React.", url="https://e.com/3")
+
+    def terms(self):
+        from .models import Profile
+        return profile_terms(Profile.objects.get(user=self.user))
+
+    def test_relevant_job_scores_high_and_irrelevant_low(self):
+        good, matched = score_job(self.terms(), self.analyst)
+        bad, _ = score_job(self.terms(), self.nurse)
+        self.assertGreaterEqual(good, 80)
+        self.assertEqual(bad, 0)
+        self.assertEqual(set(matched), {"Python", "Microsoft Excel"})
+
+    def test_java_does_not_match_javascript(self):
+        _, matched = score_job(self.terms(), self.js)
+        self.assertNotIn("Java", matched)
+
+    def test_list_endpoint_ranks_and_hides_weak_matches(self):
+        r = self.client.get("/api/jobs/")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.data["profile_ready"])
+        self.assertEqual([j["title"] for j in r.data["results"]], ["Data Analyst"])
+        self.assertIn("excerpt", r.data["results"][0])
+        self.assertNotIn("description", r.data["results"][0])
+
+    def test_empty_profile_is_told_to_fill_it_in(self):
+        self.client.credentials()
+        other = self.make_user("bob")
+        self.login(other)
+        r = self.client.get("/api/jobs/")
+        self.assertEqual((r.status_code, r.data["profile_ready"], r.data["results"]), (200, False, []))
+
+    def test_detail_returns_full_text_and_hides_inactive(self):
+        self.assertIn("Python", self.client.get(f"/api/jobs/{self.analyst.id}/").data["description"])
+        Job.objects.filter(pk=self.analyst.id).update(is_active=False)
+        self.assertEqual(self.client.get(f"/api/jobs/{self.analyst.id}/").status_code, 404)
+
+    def test_requires_login(self):
+        self.client.credentials()
+        self.assertEqual(self.client.get("/api/jobs/").status_code, 401)
+        self.assertEqual(self.client.get(f"/api/jobs/{self.analyst.id}/").status_code, 401)
+
+
+class JobRefreshEndpointTests(Base):
+    @override_settings(JOBS_REFRESH_TOKEN="")
+    def test_disabled_when_no_token_is_configured(self):
+        self.assertEqual(self.client.post("/api/jobs/refresh/", HTTP_X_REFRESH_TOKEN="anything").status_code, 404)
+
+    @override_settings(JOBS_REFRESH_TOKEN="s3cret")
+    def test_wrong_or_missing_token_is_rejected(self):
+        self.assertEqual(self.client.post("/api/jobs/refresh/").status_code, 404)
+        self.assertEqual(self.client.post("/api/jobs/refresh/", HTTP_X_REFRESH_TOKEN="nope").status_code, 404)
+
+    @override_settings(JOBS_REFRESH_TOKEN="s3cret", RELIEFWEB_APPNAME="a", JOOBLE_API_KEY="k", JOOBLE_KEYWORDS=["x"])
+    def test_correct_token_runs_the_refresh(self):
+        with patch("core.job_sources.httpx.post", side_effect=fake_post):
+            r = self.client.post("/api/jobs/refresh/?source=reliefweb", HTTP_X_REFRESH_TOKEN="s3cret")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.data["reliefweb"]["fetched"], 1)
+        self.assertNotIn("jooble", r.data)
+        self.assertEqual(self.client.post("/api/jobs/refresh/?source=bogus", HTTP_X_REFRESH_TOKEN="s3cret").status_code, 400)
