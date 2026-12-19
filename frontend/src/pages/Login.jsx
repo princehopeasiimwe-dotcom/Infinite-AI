@@ -1,2 +1,39 @@
-import React,{useState}from"react";import{Link,useNavigate}from"react-router-dom";import{useAuth}from"../AuthContext";
-export default function Login(){const{login}=useAuth(),nav=useNavigate(),[f,S]=useState({username:"",password:""}),[err,E]=useState("");const go=async e=>{e.preventDefault();try{await login(f.username,f.password);nav("/")}catch{E("Login failed. Check your username and password.")}};return <div className="auth"><section className="auth-left"><div className="brand">▣ CareerForge <i>AI</i></div><div><small>YOUR CAREER, PRESENTED BETTER</small><h1>Make your next opportunity count.</h1><p>Create tailored CVs and application letters with an AI-assisted career workspace.</p></div><small>© 2026 CareerForge AI</small></section><section className="auth-right"><form onSubmit={go}><h2>Welcome back</h2><p>Sign in to continue to your workspace.</p>{err&&<div className="error">{err}</div>}<label>Username<input required value={f.username} onChange={e=>S({...f,username:e.target.value})}/></label><label>Password<input required type="password" value={f.password} onChange={e=>S({...f,password:e.target.value})}/></label><button className="primary wide">Sign in</button><p className="switch">New here? <Link to="/register">Create an account</Link></p></form></section></div>}
+import React, { useState } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../AuthContext";
+import { describeError } from "../errors";
+import AuthShell from "../components/AuthShell";
+
+export default function Login() {
+  const { login, user } = useAuth();
+  const nav = useNavigate();
+  const notice = useLocation().state?.message;
+  const [f, setF] = useState({ username: "", password: "" });
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (user) return <Navigate to="/" replace />;
+
+  const go = async (e) => {
+    e.preventDefault();
+    setBusy(true); setErr("");
+    try { await login(f.username.trim(), f.password); nav("/"); }
+    catch (x) { setErr(x.response?.status === 401 ? "Incorrect username or password." : describeError(x, "Sign in failed.")); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <AuthShell>
+      <form onSubmit={go}>
+        <h2>Welcome back</h2>
+        <p>Sign in to continue to your workspace.</p>
+        {notice && <div className="success">{notice}</div>}
+        {err && <div className="error">{err}</div>}
+        <label>Username<input required autoComplete="username" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} /></label>
+        <label>Password<input required type="password" autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></label>
+        <button className="primary wide" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+        <p className="switch"><Link to="/forgot-password">Forgot your password?</Link></p>
+        <p className="switch">New here? <Link to="/register">Create an account</Link></p>
+      </form>
+    </AuthShell>
+  );
+}
