@@ -5,7 +5,8 @@ from .models import AIUsage, ApplicationLetter, CVDocument, CVTemplate, Profile,
 
 @admin.register(Profile)
 class ProfileAdmin(admin.ModelAdmin):
-    list_display = ("user", "full_name", "location", "career_level", "updated_at")
+    list_display = ("user", "full_name", "location", "career_level", "email_verified", "updated_at")
+    list_filter = ("email_verified", "career_level")
     search_fields = ("user__username", "user__email", "full_name")
 
 
