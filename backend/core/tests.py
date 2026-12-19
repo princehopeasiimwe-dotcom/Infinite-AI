@@ -207,9 +207,9 @@ class ExportTests(Base):
             self.assertIn(expected, text)
 
     def test_free_pdf_is_watermarked_and_premium_is_clean(self):
-        self.assertIn("CAREERFORGE AI", pdf_text(self.client.get(f"/api/cvs/{self.cv}/export/?format=pdf")))
+        self.assertIn("INFINITE AI", pdf_text(self.client.get(f"/api/cvs/{self.cv}/export/?format=pdf")))
         self.go_premium(self.user)
-        self.assertNotIn("CAREERFORGE AI", pdf_text(self.client.get(f"/api/cvs/{self.cv}/export/?format=pdf")))
+        self.assertNotIn("INFINITE AI", pdf_text(self.client.get(f"/api/cvs/{self.cv}/export/?format=pdf")))
 
     def test_docx_is_premium_only_and_complete(self):
         self.assertEqual(self.client.get(f"/api/cvs/{self.cv}/export/?format=docx").status_code, 403)
@@ -592,3 +592,74 @@ class TemplateLayoutTests(Base):
     def test_unknown_or_missing_template_falls_back_to_modern(self):
         cv = CVDocument.objects.create(user=self.user, title="x", template=None, content={})
         self.assertEqual(self.client.get(f"/api/cvs/{cv.pk}/export/").status_code, 200)
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+JPG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
+
+
+def upload(content, name="advert.png"):
+    f = io.BytesIO(content)
+    f.name = name
+    return {"image": f}
+
+
+class AdvertAndBannerTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.user = self.make_user()
+        self.login(self.user)
+
+    def test_requires_login(self):
+        self.client.credentials()
+        self.assertEqual(self.client.post("/api/ai/read-advert/", upload(PNG), format="multipart").status_code, 401)
+
+    def test_demo_mode_returns_a_placeholder_without_calling_ai(self):
+        r = self.client.post("/api/ai/read-advert/", upload(PNG), format="multipart")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertIn("ai_notice", r.data)
+
+    def test_rejects_missing_wrong_and_oversized_files(self):
+        self.assertEqual(self.client.post("/api/ai/read-advert/", {}, format="multipart").status_code, 400)
+        r = self.client.post("/api/ai/read-advert/", upload(b"%PDF-1.4 hello", "x.png"), format="multipart")
+        self.assertEqual(r.status_code, 400)  # content is checked, not the file name
+        with override_settings(MAX_ADVERT_IMAGE_BYTES=10):
+            self.assertEqual(self.client.post("/api/ai/read-advert/", upload(PNG), format="multipart").status_code, 400)
+
+    @override_settings(AI_API_KEY="k", AI_VISION_MODEL="vision-model")
+    def test_reads_advert_and_does_not_use_a_generation(self):
+        fake = type("R", (), {"choices": [type("C", (), {"message": type("M", (), {
+            "content": '{"job_title": "Accountant", "company": "Acme", "description": "Prepare accounts."}'})()})()]})()
+        with patch("core.ai.OpenAI") as client:
+            client.return_value.chat.completions.create.return_value = fake
+            r = self.client.post("/api/ai/read-advert/", upload(JPG, "a.jpg"), format="multipart")
+            kwargs = client.return_value.chat.completions.create.call_args.kwargs
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual((r.data["job_title"], r.data["company"]), ("Accountant", "Acme"))
+        self.assertEqual(kwargs["model"], "vision-model")
+        self.assertTrue(kwargs["messages"][1]["content"][1]["image_url"]["url"].startswith("data:image/jpeg;base64,"))
+        self.assertEqual(AIUsage.objects.count(), 0)
+
+    @override_settings(AI_API_KEY="k")
+    def test_ai_failure_is_a_clean_502(self):
+        with patch("core.ai.OpenAI") as client:
+            client.return_value.chat.completions.create.side_effect = RuntimeError("boom")
+            r = self.client.post("/api/ai/read-advert/", upload(PNG), format="multipart")
+        self.assertEqual(r.status_code, 502)
+
+    @override_settings(AI_API_KEY="k", REQUIRE_VERIFIED_EMAIL=True)
+    def test_unverified_user_is_told_to_verify_when_required(self):
+        r = self.client.post("/api/ai/read-advert/", upload(PNG), format="multipart")
+        self.assertEqual((r.status_code, r.data["code"]), (403, "email_not_verified"))
+
+    @override_settings(AI_API_KEY="k", REQUIRE_VERIFIED_EMAIL=False)
+    def test_banner_flag_is_off_when_verification_is_not_required(self):
+        self.assertFalse(self.client.get("/api/account/").data["verification_required"])
+
+    @override_settings(AI_API_KEY="k", REQUIRE_VERIFIED_EMAIL=True)
+    def test_banner_flag_is_on_when_required_with_real_ai(self):
+        self.assertTrue(self.client.get("/api/account/").data["verification_required"])
+
+    @override_settings(AI_API_KEY="", REQUIRE_VERIFIED_EMAIL=True)
+    def test_banner_flag_is_off_in_demo_mode(self):
+        self.assertFalse(self.client.get("/api/account/").data["verification_required"])
