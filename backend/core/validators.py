@@ -103,7 +103,7 @@ def clean_letter_content(value):
         raise serializers.ValidationError("Letter content must be an object.")
     _check_size(value, "Letter content")
     out = {}
-    for key in ("recipient", "subject", "greeting", "closing", "signature", "ai_notice"):
+    for key in ("date", "recipient", "recipient_address", "subject", "greeting", "closing", "signature", "ai_notice"):
         if key in value:
             out[key] = clean_text(value[key], key.capitalize(), LONG_MAX if key == "ai_notice" else SHORT_MAX)
     if "paragraphs" in value:
