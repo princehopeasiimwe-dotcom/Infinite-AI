@@ -7,16 +7,19 @@ import AuthShell from "../components/AuthShell";
 export default function Login() {
   const { login, user } = useAuth();
   const nav = useNavigate();
-  const notice = useLocation().state?.message;
+  const location = useLocation();
+  const notice = location.state?.message;
+  const from = location.state?.from;
+  const dest = from?.pathname ? `${from.pathname}${from.search || ""}` : "/dashboard";
   const [f, setF] = useState({ username: "", password: "" });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  if (user) return <Navigate to="/" replace />;
+  if (user) return <Navigate to={dest} replace />;
 
   const go = async (e) => {
     e.preventDefault();
     setBusy(true); setErr("");
-    try { await login(f.username.trim(), f.password); nav("/"); }
+    try { await login(f.username.trim(), f.password); nav(dest); }
     catch (x) { setErr(x.response?.status === 401 ? "Incorrect username or password." : describeError(x, "Sign in failed.")); }
     finally { setBusy(false); }
   };
@@ -32,7 +35,7 @@ export default function Login() {
         <label>Password<input required type="password" autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></label>
         <button className="primary wide" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
         <p className="switch"><Link to="/forgot-password">Forgot your password?</Link></p>
-        <p className="switch">New here? <Link to="/register">Create an account</Link></p>
+        <p className="switch">New here? <Link to="/register" state={location.state}>Create an account</Link></p>
       </form>
     </AuthShell>
   );
