@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Download } from "lucide-react";
+import { Download, Eye, Pencil } from "lucide-react";
 import api from "../api";
 import { describeError } from "../errors";
 import { downloadFile } from "../lib/download";
 import ListEditor, { ListText } from "../components/ListEditor";
+import DocPreview from "../components/DocPreview";
 
 // Review and correct what the AI wrote before downloading.
 export default function Editor() {
@@ -15,10 +16,15 @@ export default function Editor() {
   const [premium, setPremium] = useState(false);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState("edit");
+  const [profile, setProfile] = useState({});
+  const [email, setEmail] = useState("");
 
   useEffect(() => {
     setDoc(null);
     api.get(`/${base}/${id}/`).then((r) => setDoc(r.data)).catch((e) => setMsg({ ok: false, text: describeError(e, "Could not load this document.") }));
+    api.get("/profile/").then((r) => setProfile(r.data)).catch(() => {});
+    api.get("/account/").then((r) => setEmail(r.data.email || "")).catch(() => {});
     api.get("/subscription/").then((r) => setPremium(r.data.is_active)).catch(() => {});
   }, [base, id]);
 
@@ -59,6 +65,17 @@ export default function Editor() {
       </div>
       {c.ai_notice && <div className="notice">{c.ai_notice}</div>}
       {msg && <div className={msg.ok ? "success" : "error"}>{msg.text}</div>}
+      <div className="tabs">
+        <button type="button" className={view === "edit" ? "chosen" : ""} onClick={() => setView("edit")}><Pencil size={13} /> Edit</button>
+        <button type="button" className={view === "preview" ? "chosen" : ""} onClick={() => setView("preview")}><Eye size={13} /> Preview</button>
+      </div>
+      {view === "preview" && (
+        <>
+          <p className="muted">This is how your {isCv ? "CV" : "letter"} reads, including any edits you have not saved yet. {!premium && "Free downloads carry a light watermark."} Downloads use the template's own fonts and spacing.</p>
+          <DocPreview kind={isCv ? "cv" : "letter"} content={c} profile={profile} email={email} watermark={!premium} />
+        </>
+      )}
+      <div hidden={view !== "edit"}>
       <section className="panel">
         <label>Document title<input value={doc.title} onChange={(e) => setDoc({ ...doc, title: e.target.value })} /></label>
       </section>
@@ -82,6 +99,7 @@ export default function Editor() {
         </section>
       )}
       <button className="primary" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save changes"}</button>
+      </div>
     </>
   );
 }
