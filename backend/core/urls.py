@@ -1,11 +1,14 @@
 from django.urls import path
 
-from .views import (AccountView, CVDetail, CVExport, CVList, Dashboard, DevActivate, GenerateCV, GenerateLetter,
-                    Health, LetterDetail, LetterExport, LetterList, ProfileView, SubscriptionView, Templates)
+from .views import (AccountExportView, AccountView, ChangePasswordView, CVDetail, CVExport, CVList, Dashboard,
+                    DevActivate, GenerateCV, GenerateLetter, Health, LetterDetail, LetterExport, LetterList,
+                    ProfileView, SubscriptionView, Templates)
 
 urlpatterns = [
     path("health/", Health.as_view()),
     path("account/", AccountView.as_view()),
+    path("account/export/", AccountExportView.as_view()),
+    path("account/change-password/", ChangePasswordView.as_view()),
     path("profile/", ProfileView.as_view()),
     path("dashboard/", Dashboard.as_view()),
     path("templates/", Templates.as_view()),
