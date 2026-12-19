@@ -52,3 +52,8 @@
 .pv-letter p{margin:0 0 12px}
 .pv-mark{position:absolute;inset:0;display:grid;place-items:center;font:800 78px Manrope,sans-serif;color:rgba(0,0,0,.05);transform:rotate(-30deg);pointer-events:none;white-space:nowrap}
 @media(max-width:650px){.paper{padding:26px 20px}.pv-name{font-size:21px}}
+/* --- Show/hide password --- */
+.pw-wrap{position:relative;display:block;width:100%}
+.pw-wrap input{padding-right:42px}
+.pw-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:34px;height:34px;display:grid;place-items:center;border:0;background:none;color:#6b7f94;border-radius:6px}
+.pw-eye:hover,.pw-eye:focus-visible{background:#edf3f8;color:#1769aa;outline:none}
