@@ -4,6 +4,7 @@ import api from "../api";
 import { describeError } from "../errors";
 import { downloadFile } from "../lib/download";
 import { useAuth } from "../AuthContext";
+import PasswordInput from "../components/PasswordInput";
 
 export default function Account() {
   const { logout } = useAuth();
@@ -45,9 +46,9 @@ export default function Account() {
         <h2>Change password</h2>
         {pwMsg && <div className={pwMsg.ok ? "success" : "error"}>{pwMsg.text}</div>}
         <form className="stack" onSubmit={changePassword}>
-          <label>Current password<input required type="password" autoComplete="current-password" value={pw.old_password} onChange={(e) => setPw({ ...pw, old_password: e.target.value })} /></label>
-          <label>New password<input required minLength="8" type="password" autoComplete="new-password" value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} /></label>
-          <label>Repeat new password<input required minLength="8" type="password" autoComplete="new-password" value={pw.again} onChange={(e) => setPw({ ...pw, again: e.target.value })} /></label>
+          <label>Current password<PasswordInput required autoComplete="current-password" value={pw.old_password} onChange={(e) => setPw({ ...pw, old_password: e.target.value })} /></label>
+          <label>New password<PasswordInput required minLength="8" autoComplete="new-password" value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} /></label>
+          <label>Repeat new password<PasswordInput required minLength="8" autoComplete="new-password" value={pw.again} onChange={(e) => setPw({ ...pw, again: e.target.value })} /></label>
           <button className="primary">Change password</button>
         </form>
       </section>
@@ -64,7 +65,7 @@ export default function Account() {
         <p className="muted">Permanently removes your account and all of your documents.</p>
         {delErr && <div className="error">{delErr}</div>}
         <form className="stack" onSubmit={deleteAccount}>
-          <label>Confirm with your password<input required type="password" autoComplete="current-password" value={delPw} onChange={(e) => setDelPw(e.target.value)} /></label>
+          <label>Confirm with your password<PasswordInput required autoComplete="current-password" value={delPw} onChange={(e) => setDelPw(e.target.value)} /></label>
           <button className="primary danger">Delete my account</button>
         </form>
       </section>
