@@ -21,6 +21,8 @@ export default function Builder() {
   const [advertMsg, setAdvertMsg] = useState("");
   const [preview, setPreview] = useState("");
   const highlightAdvert = params.get("advert") === "1";
+  const jobId = params.get("job");
+  const [fromJob, setFromJob] = useState(null);
 
   const loadUsage = () => api.get("/dashboard/").then((r) => setUsage(r.data.ai_usage)).catch(() => {});
   useEffect(() => {
@@ -28,6 +30,16 @@ export default function Builder() {
     api.get("/cvs/").then((r) => setCvs(r.data)).catch(() => {});
     loadUsage();
   }, []);
+
+  // Arrived from "Jobs for you": fill in the job so the document is tailored to it.
+  useEffect(() => {
+    if (!jobId) return;
+    api.get(`/jobs/${jobId}/`).then(({ data }) => {
+      setFromJob({ title: data.title, url: data.url, source: data.source_label });
+      setF((prev) => ({ ...prev, target_role: data.title, target_company: data.company || "", company: data.company || "",
+        job_description: (data.description || "").slice(0, 12000) }));
+    }).catch((e) => setErr(describeError(e, "That job could not be loaded. It may have closed.")));
+  }, [jobId]);
 
   const switchType = (t) => { setType(t); setErr(""); setNeedsVerify(false); };
 
@@ -89,6 +101,7 @@ export default function Builder() {
         <h2>{type === "cv" ? "Tailor your CV" : "Generate an application letter"}</h2>
         <p>Tell us about the opportunity. The AI will use your career profile.</p>
         {usage && <p className="muted">AI generations left this month: <b>{usage.remaining}</b> of {usage.limit}.</p>}
+        {fromJob && <div className="success">Filled in from the job: <b>{fromJob.title}</b> ({fromJob.source}). <a className="link" href={fromJob.url} target="_blank" rel="noopener noreferrer">View original</a>. Check the details below, then generate.</div>}
         {err && <div className="error">{err}{needsVerify && <> <button type="button" className="secondary small" onClick={resend}>Resend verification email</button></>}</div>}
         {info && <div className="success">{info}</div>}
         <div className={`advert${highlightAdvert ? " focus" : ""}`}>
