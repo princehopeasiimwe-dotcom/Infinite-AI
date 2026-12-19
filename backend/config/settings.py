@@ -36,11 +36,8 @@ if not SECRET_KEY:
     else:
         raise ImproperlyConfigured("SECRET_KEY must be set when DEBUG is False.")
 
-ALLOWED_HOSTS = [
-    "localhost",
-    "127.0.0.1",
-    "infinite-ai-xlh4.onrender.com",
-]
+ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "127.0.0.1,localhost")
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -191,6 +188,10 @@ else:
     AI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
     AI_BASE_URL = None
     AI_MODEL = os.getenv("AI_MODEL", "").strip() or os.getenv("OPENAI_MODEL", "").strip() or "gpt-4.1-mini"
+# Model that can read images (job-advert photos). Groq: a Llama 4 vision model; OpenAI: the normal model.
+AI_VISION_MODEL = os.getenv("AI_VISION_MODEL", "").strip() or (
+    "meta-llama/llama-4-scout-17b-16e-instruct" if AI_PROVIDER == "groq" else AI_MODEL)
+MAX_ADVERT_IMAGE_BYTES = env_int("MAX_ADVERT_IMAGE_BYTES", 5 * 1024 * 1024)
 AI_TIMEOUT_SECONDS = env_int("AI_TIMEOUT_SECONDS", 60)
 AI_MONTHLY_LIMIT_FREE = env_int("AI_MONTHLY_LIMIT_FREE", 5)
 AI_MONTHLY_LIMIT_PREMIUM = env_int("AI_MONTHLY_LIMIT_PREMIUM", 100)
