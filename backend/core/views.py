@@ -1,3 +1,4 @@
+import hmac
 import logging
 from datetime import timedelta
 
@@ -20,7 +21,9 @@ from .ai import AIError, ai_enabled, generate_cv, generate_letter, read_advert
 from .documents import make_docx, make_pdf
 from .emails import (send_password_reset_email, send_verification_email, user_from_reset_token,
                      user_from_verify_token)
-from .models import ApplicationLetter, CVDocument, CVTemplate, Profile, Subscription
+from .models import ApplicationLetter, CVDocument, CVTemplate, Job, Profile, Subscription
+from .jobs import SOURCES, refresh_jobs
+from .matching import profile_ready, profile_terms, score_job
 from .security import revoke_all_tokens
 from .serializers import (ChangePasswordSerializer, CVSerializer, LetterSerializer, PasswordResetConfirmSerializer,
                           PasswordResetRequestSerializer, ProfileSerializer, RegisterSerializer,
@@ -453,6 +456,76 @@ class ReadAdvert(APIView):
         except AIError:
             return Response({"detail": "Could not read the advert right now. Please try again, "
                                        "or paste the text instead."}, status=502)
+
+
+# --- Jobs ------------------------------------------------------------------------------------
+SOURCE_LABELS = {"reliefweb": "ReliefWeb", "jooble": "Jooble"}
+
+
+def _job_data(job, full=False):
+    data = {"id": job.id, "title": job.title, "company": job.company, "location": job.location,
+            "source": job.source, "source_label": SOURCE_LABELS.get(job.source, job.source), "url": job.url,
+            "posted_at": job.posted_at, "closing_at": job.closing_at}
+    if full:
+        data["description"] = job.description
+    else:  # the list only shows a short excerpt; the full text opens at the original site
+        data["excerpt"] = " ".join(job.description.split())[:280]
+    return data
+
+
+class JobList(APIView):
+    """Open vacancies ranked by how well they fit the signed-in user's profile."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, r):
+        terms = profile_terms(_profile(r.user))
+        if not profile_ready(terms):
+            return Response({"profile_ready": False, "results": [], "total": 0})
+        try:
+            min_score = max(0, min(100, int(r.query_params.get("min_score", 20))))
+            offset = max(0, int(r.query_params.get("offset", 0)))
+        except ValueError:
+            return Response({"detail": "Invalid number."}, status=400)
+        q = " ".join(str(r.query_params.get("q", "")).lower().split())[:80]
+        jobs = Job.objects.filter(is_active=True).order_by("-posted_at", "-id")[:800]
+        scored = []
+        for job in jobs:
+            if q and q not in f"{job.title} {job.company} {job.location}".lower():
+                continue
+            score, matched = score_job(terms, job)
+            if score >= min_score:
+                scored.append((score, job, matched))
+        scored.sort(key=lambda t: t[0], reverse=True)  # stable: newest first among equal scores
+        page = [{**_job_data(j), "match": s, "matched": m} for s, j, m in scored[offset:offset + 30]]
+        return Response({"profile_ready": True, "results": page, "total": len(scored)})
+
+
+class JobDetail(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, r, pk):
+        job = Job.objects.filter(pk=pk, is_active=True).first()
+        if job is None:
+            return Response({"detail": "This job is no longer available."}, status=404)
+        return Response(_job_data(job, full=True))
+
+
+class JobsRefresh(APIView):
+    """Called by an outside scheduler (see README) with the secret token; there is no user login here."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"  # same strict limit as sign-in, so guessing the token is impractical
+
+    def post(self, r):
+        expected = settings.JOBS_REFRESH_TOKEN
+        given = r.headers.get("X-Refresh-Token", "")
+        if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
+            return Response({"detail": "Not found."}, status=404)  # do not reveal that the endpoint exists
+        source = r.query_params.get("source", "all")
+        if source != "all" and source not in SOURCES:
+            return Response({"detail": "Unknown source."}, status=400)
+        return Response(refresh_jobs(source))
 
 
 # --- Dashboard -------------------------------------------------------------------------------
