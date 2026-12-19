@@ -19,7 +19,7 @@ export default function Layout() {
   return (
     <div className="shell">
       <aside className="sidebar">
-        <div className="brand"><span className="brand-icon"><FileText /></span>CareerForge <i>AI</i></div>
+        <div className="brand"><span className="brand-icon"><FileText /></span>INFINITE <i>AI</i></div>
         <p className="side-label">WORKSPACE</p>
         <nav>
           {links.map(([Icon, name, to]) => (
