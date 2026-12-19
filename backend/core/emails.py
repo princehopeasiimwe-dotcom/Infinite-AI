@@ -58,7 +58,7 @@ def _send(user, subject, body):
 
 def send_verification_email(user):
     link = f"{settings.FRONTEND_URL}/verify-email?token={quote(make_verify_token(user), safe='')}"
-    return _send(user, "Verify your email for CareerForge AI",
+    return _send(user, "Verify your email for Infinite AI",
                  f"Hello {_name(user)},\n\nPlease confirm your email address to start generating CVs:\n\n{link}\n\n"
                  "This link works for 3 days. If you did not create an account, you can ignore this email.\n")
 
@@ -66,7 +66,7 @@ def send_verification_email(user):
 def send_password_reset_email(user):
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     link = f"{settings.FRONTEND_URL}/reset-password?uid={uid}&token={quote(default_token_generator.make_token(user), safe='')}"
-    return _send(user, "Reset your CareerForge AI password",
+    return _send(user, "Reset your Infinite AI password",
                  f"Hello {_name(user)},\n\nUse this link to choose a new password:\n\n{link}\n\n"
                  "The link works once and expires after a few days. If you did not ask for this, ignore this email; "
                  "your password has not changed.\n")
