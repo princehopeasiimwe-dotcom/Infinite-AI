@@ -1,4 +1,5 @@
 import os
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -40,7 +41,6 @@ ALLOWED_HOSTS = [
     "127.0.0.1",
     "infinite-ai-xlh4.onrender.com",
 ]
-
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "corsheaders",
     "rest_framework",
     "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",
     "core.apps.CoreConfig",
 ]
 
@@ -99,7 +100,32 @@ AUTH_PASSWORD_VALIDATORS = [
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    # Each refresh issues a new refresh token and revokes the old one, so a stolen refresh token
+    # stops working as soon as the real user next refreshes. Logout revokes the token outright.
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
 }
+
+# Email is verified before a user can spend AI credits. Off by default in local development
+# (the frontend has no verify page in dev), on in production.
+REQUIRE_VERIFIED_EMAIL = env_bool("REQUIRE_VERIFIED_EMAIL", not DEBUG)
+# When True, sign-up must send accept_terms=true (a timestamp is stored as proof of consent).
+REQUIRE_TERMS_ACCEPTANCE = env_bool("REQUIRE_TERMS_ACCEPTANCE", False)
+
+# --- Email (verification + password reset) ----------------------------------
+# Development prints emails (with their links) to the backend terminal.
+EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "").strip() or (
+    "django.core.mail.backends.console.EmailBackend" if DEBUG else "django.core.mail.backends.smtp.EmailBackend"
+)
+EMAIL_HOST = os.getenv("EMAIL_HOST", "").strip()
+EMAIL_PORT = env_int("EMAIL_PORT", 587)
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "").strip()
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "").strip() or "CareerForge AI <noreply@localhost>"
+# Links in emails point at the frontend, which must provide /verify-email and /reset-password pages.
+FRONTEND_URL = (os.getenv("FRONTEND_URL", "").strip() or "http://localhost:5173").rstrip("/")
 
 # --- i18n / static ----------------------------------------------------------
 LANGUAGE_CODE = "en-us"
@@ -113,6 +139,20 @@ STORAGES = {
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# --- Cache (rate-limit counters) --------------------------------------------
+# Throttle counters must be shared by every server process, otherwise "30 per hour" silently
+# becomes "30 per hour per worker". Redis if REDIS_URL is set; otherwise a database table
+# (create it once with `python manage.py createcachetable`); local memory only in development/tests.
+REDIS_URL = os.getenv("REDIS_URL", "").strip()
+if "test" in sys.argv:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+elif REDIS_URL:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": REDIS_URL}}
+elif DEBUG:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+else:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache", "LOCATION": "django_cache"}}
 
 # --- CORS / CSRF ------------------------------------------------------------
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
@@ -134,6 +174,8 @@ REST_FRAMEWORK = {
         "register": os.getenv("THROTTLE_REGISTER", "60/hour"),
         "login": os.getenv("THROTTLE_LOGIN", "120/hour"),
         "ai": os.getenv("THROTTLE_AI", "30/hour"),
+        "reset": os.getenv("THROTTLE_RESET", "10/hour"),
+        "verify": os.getenv("THROTTLE_VERIFY", "10/hour"),
     },
     "NUM_PROXIES": env_int("NUM_PROXIES", None),
 }
@@ -162,6 +204,15 @@ if not DEBUG:
     SECURE_HSTS_SECONDS = env_int("SECURE_HSTS_SECONDS", 0)
     SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0
     SECURE_CONTENT_TYPE_NOSNIFF = True
+
+# --- Error monitoring (optional) ----------------------------------------------
+SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
+if SENTRY_DSN:
+    import sentry_sdk
+
+    # Personal data (IP, cookies, user details) is not sent unless you opt in, which is the default
+    # in every Sentry SDK version, so no option is passed for it.
+    sentry_sdk.init(dsn=SENTRY_DSN, traces_sample_rate=0.0, environment="development" if DEBUG else "production")
 
 # --- Logging ----------------------------------------------------------------
 LOGGING = {
