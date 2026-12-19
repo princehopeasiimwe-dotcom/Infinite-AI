@@ -2,7 +2,7 @@ from django.urls import path
 
 from .views import (AccountExportView, AccountView, ChangePasswordView, CVDetail, CVExport, CVList, Dashboard,
                     DevActivate, GenerateCV, GenerateLetter, Health, LetterDetail, LetterExport, LetterList,
-                    ProfileView, ReadAdvert, SubscriptionView, Templates)
+                    JobDetail, JobList, JobsRefresh, ProfileView, ReadAdvert, SubscriptionView, Templates)
 
 urlpatterns = [
     path("health/", Health.as_view()),
@@ -21,6 +21,9 @@ urlpatterns = [
     path("ai/generate-cv/", GenerateCV.as_view()),
     path("ai/generate-letter/", GenerateLetter.as_view()),
     path("ai/read-advert/", ReadAdvert.as_view()),
+    path("jobs/", JobList.as_view()),
+    path("jobs/refresh/", JobsRefresh.as_view()),
+    path("jobs/<int:pk>/", JobDetail.as_view()),
     path("subscription/", SubscriptionView.as_view()),
     path("subscription/dev-activate/", DevActivate.as_view()),
 ]
