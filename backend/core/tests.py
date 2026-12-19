@@ -1,8 +1,10 @@
 import io
-from types import SimpleNamespace
+import re
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth.models import User
+from django.core import mail
 from django.core.cache import cache
 from django.test import override_settings
 from pypdf import PdfReader
@@ -21,7 +23,9 @@ def pdf_text(response):
 class Base(APITestCase):
     def setUp(self):
         cache.clear()  # throttle counters live in the cache
-        CVTemplate.objects.create(name="Modern", slug="modern")
+        for name, slug in (("Modern", "modern"), ("Corporate", "corporate-classic"), ("Graduate", "graduate-starter"),
+                           ("Academic", "academic"), ("ATS", "simple-ats")):
+            CVTemplate.objects.create(name=name, slug=slug)
 
     def make_user(self, name="amy", email=None):
         user = User.objects.create_user(name, email or f"{name}@example.com", PASSWORD)
@@ -355,3 +359,236 @@ class SchemaTests(Base):
                 check(node["items"])
         check(ai.CV_SCHEMA)
         check(ai.LETTER_SCHEMA)
+
+
+def link_params(message):
+    """Query parameters of the first link in an email body."""
+    url = re.search(r"https?://\S+", message.body).group(0)
+    return {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+
+
+class EmailVerificationTests(Base):
+    def register(self, name="sam", email="sam@example.com"):
+        r = self.client.post("/api/auth/register/", {"username": name, "email": email, "password": PASSWORD},
+                             format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return User.objects.get(username=name)
+
+    def test_signup_sends_a_link_that_verifies_the_account(self):
+        user = self.register()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["sam@example.com"])
+        self.assertFalse(Profile.objects.get(user=user).email_verified)
+        r = self.client.post("/api/auth/verify-email/", {"token": link_params(mail.outbox[0])["token"]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(Profile.objects.get(user=user).email_verified)
+
+    def test_garbage_and_stale_tokens_rejected(self):
+        user = self.register()
+        token = link_params(mail.outbox[0])["token"]
+        self.assertEqual(self.client.post("/api/auth/verify-email/", {"token": "junk"}, format="json").status_code, 400)
+        self.assertEqual(self.client.post("/api/auth/verify-email/", {}, format="json").status_code, 400)
+        user.email = "changed@example.com"  # a link for the old address must stop working
+        user.save()
+        self.assertEqual(self.client.post("/api/auth/verify-email/", {"token": token}, format="json").status_code, 400)
+
+    def test_signup_survives_a_mail_server_outage(self):
+        with patch("core.emails.send_mail", side_effect=OSError("smtp down")):
+            self.register()
+        self.assertTrue(User.objects.filter(username="sam").exists())
+
+    def test_user_cannot_verify_themselves_through_the_profile(self):
+        user = self.make_user()
+        self.login(user)
+        self.client.patch("/api/profile/", {"email_verified": True, "terms_accepted_at": "2020-01-01T00:00:00Z"},
+                          format="json")
+        profile = Profile.objects.get(user=user)
+        self.assertFalse(profile.email_verified)
+        self.assertIsNone(profile.terms_accepted_at)
+
+    @override_settings(REQUIRE_VERIFIED_EMAIL=True, AI_API_KEY="k")
+    def test_unverified_users_cannot_spend_ai_credits(self):
+        user = self.make_user()
+        self.login(user)
+        self.full_profile()
+        fake = {"professional_summary": "S", "skills": [], "experience": [], "education": [], "certifications": [],
+                "projects": [], "languages": []}
+        with patch("core.ai._call_model", return_value=fake):
+            r = self.client.post("/api/ai/generate-cv/", {"target_role": "Analyst"}, format="json")
+            self.assertEqual((r.status_code, r.data["code"]), (403, "email_not_verified"))
+            self.assertEqual(AIUsage.objects.count(), 0)
+            Profile.objects.filter(user=user).update(email_verified=True)
+            self.assertEqual(self.client.post("/api/ai/generate-cv/", {"target_role": "Analyst"},
+                                              format="json").status_code, 201)
+
+    @override_settings(REQUIRE_VERIFIED_EMAIL=True)
+    def test_demo_mode_costs_nothing_so_it_is_not_gated(self):
+        self.login(self.make_user())
+        self.full_profile()
+        self.assertEqual(self.client.post("/api/ai/generate-cv/", {"target_role": "Analyst"},
+                                          format="json").status_code, 201)
+
+    def test_resend(self):
+        user = self.make_user()
+        self.login(user)
+        self.assertEqual(self.client.post("/api/auth/resend-verification/").status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        Profile.objects.filter(user=user).update(email_verified=True)
+        self.client.post("/api/auth/resend-verification/")
+        self.assertEqual(len(mail.outbox), 1)  # already verified: nothing sent
+
+
+class PasswordTests(Base):
+    NEW = "An0ther-long-passw0rd"
+
+    def test_reset_flow_end_to_end(self):
+        self.make_user("amy", "amy@example.com")
+        r = self.client.post("/api/auth/password-reset/", {"email": "AMY@example.com"}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        params = link_params(mail.outbox[0])
+        weak = self.client.post("/api/auth/password-reset/confirm/", {**params, "password": "12345678"}, format="json")
+        self.assertEqual(weak.status_code, 400)
+        ok = self.client.post("/api/auth/password-reset/confirm/", {**params, "password": self.NEW}, format="json")
+        self.assertEqual(ok.status_code, 200, ok.content)
+        self.assertEqual(self.client.post("/api/auth/token/", {"username": "amy", "password": PASSWORD},
+                                          format="json").status_code, 401)
+        self.assertEqual(self.client.post("/api/auth/token/", {"username": "amy", "password": self.NEW},
+                                          format="json").status_code, 200)
+        again = self.client.post("/api/auth/password-reset/confirm/", {**params, "password": "Yet-an0ther-pass1"},
+                                 format="json")
+        self.assertEqual(again.status_code, 400)  # the link works only once
+
+    def test_reset_request_does_not_reveal_whether_an_email_has_an_account(self):
+        self.make_user("amy", "amy@example.com")
+        known = self.client.post("/api/auth/password-reset/", {"email": "amy@example.com"}, format="json")
+        unknown = self.client.post("/api/auth/password-reset/", {"email": "nobody@example.com"}, format="json")
+        self.assertEqual((known.status_code, known.data), (unknown.status_code, unknown.data))
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_bad_reset_links_rejected(self):
+        for payload in ({"uid": "zz", "token": "x", "password": self.NEW}, {"uid": "", "token": "", "password": self.NEW}):
+            self.assertEqual(self.client.post("/api/auth/password-reset/confirm/", payload, format="json").status_code, 400)
+
+    def test_change_password_requires_old_password_and_signs_out_other_sessions(self):
+        self.make_user("amy")
+        tokens = self.client.post("/api/auth/token/", {"username": "amy", "password": PASSWORD}, format="json").data
+        self.client.credentials(HTTP_AUTHORIZATION="Bearer " + tokens["access"])
+        bad = self.client.post("/api/account/change-password/", {"old_password": "nope", "new_password": self.NEW},
+                               format="json")
+        self.assertEqual(bad.status_code, 400)
+        weak = self.client.post("/api/account/change-password/", {"old_password": PASSWORD, "new_password": "12345678"},
+                                format="json")
+        self.assertEqual(weak.status_code, 400)
+        ok = self.client.post("/api/account/change-password/", {"old_password": PASSWORD, "new_password": self.NEW},
+                              format="json")
+        self.assertEqual(ok.status_code, 200)
+        self.client.credentials()
+        refresh = self.client.post("/api/auth/token/refresh/", {"refresh": tokens["refresh"]}, format="json")
+        self.assertEqual(refresh.status_code, 401)
+
+
+class TokenTests(Base):
+    def tokens(self):
+        self.make_user("amy")
+        return self.client.post("/api/auth/token/", {"username": "amy", "password": PASSWORD}, format="json").data
+
+    def test_logout_revokes_the_refresh_token(self):
+        t = self.tokens()
+        self.assertEqual(self.client.post("/api/auth/token/refresh/", {"refresh": t["refresh"]}, format="json").status_code, 200)
+        t = self.client.post("/api/auth/token/", {"username": "amy", "password": PASSWORD}, format="json").data
+        self.assertEqual(self.client.post("/api/auth/logout/", {"refresh": t["refresh"]}, format="json").status_code, 200)
+        self.assertEqual(self.client.post("/api/auth/token/refresh/", {"refresh": t["refresh"]}, format="json").status_code, 401)
+
+    def test_logout_with_junk_is_harmless(self):
+        self.assertEqual(self.client.post("/api/auth/logout/", {"refresh": "junk"}, format="json").status_code, 200)
+        self.assertEqual(self.client.post("/api/auth/logout/", {}, format="json").status_code, 200)
+
+    def test_refresh_tokens_rotate_and_the_old_one_dies(self):
+        t = self.tokens()
+        first = self.client.post("/api/auth/token/refresh/", {"refresh": t["refresh"]}, format="json")
+        self.assertEqual(first.status_code, 200)
+        self.assertIn("refresh", first.data)
+        self.assertNotEqual(first.data["refresh"], t["refresh"])
+        self.assertEqual(self.client.post("/api/auth/token/refresh/", {"refresh": t["refresh"]}, format="json").status_code, 401)
+
+
+class ConsentAndExportTests(Base):
+    @override_settings(REQUIRE_TERMS_ACCEPTANCE=True)
+    def test_terms_acceptance_is_enforced_and_timestamped(self):
+        body = {"username": "sam", "email": "sam@example.com", "password": PASSWORD}
+        self.assertEqual(self.client.post("/api/auth/register/", body, format="json").status_code, 400)
+        self.assertEqual(self.client.post("/api/auth/register/", {**body, "accept_terms": True}, format="json").status_code, 201)
+        self.assertIsNotNone(Profile.objects.get(user__username="sam").terms_accepted_at)
+
+    def test_terms_not_required_by_default_so_the_current_frontend_still_works(self):
+        r = self.client.post("/api/auth/register/", {"username": "sam", "email": "sam@example.com", "password": PASSWORD},
+                             format="json")
+        self.assertEqual(r.status_code, 201)
+
+    def test_user_can_download_all_their_data(self):
+        user = self.make_user()
+        self.login(user)
+        self.full_profile()
+        self.make_cv()
+        r = self.client.get("/api/account/export/")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("attachment", r["Content-Disposition"])
+        self.assertEqual(set(r.data), {"account", "profile", "cvs", "letters", "subscription", "ai_usage"})
+        self.assertEqual(r.data["profile"]["references"][0]["name"], "Dr Okello")
+        self.assertEqual(len(r.data["cvs"]), 1)
+
+    def test_export_contains_only_the_callers_data(self):
+        self.login(self.make_user("amy"))
+        self.full_profile()
+        self.make_cv()
+        self.client.credentials()
+        self.login(self.make_user("bob"))
+        self.assertEqual(self.client.get("/api/account/export/").data["cvs"], [])
+
+
+class TemplateLayoutTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.user = self.make_user()
+        self.login(self.user)
+        self.full_profile(projects=[{"title": "Survey Dashboard", "description": "Built a dashboard."}])
+
+    def cv_with(self, slug):
+        r = self.client.post("/api/ai/generate-cv/", {"target_role": "Analyst", "template_slug": slug}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.data["id"]
+
+    def text_of(self, slug):
+        r = self.client.get(f"/api/cvs/{self.cv_with(slug)}/export/")
+        self.assertEqual(r.status_code, 200)
+        return r, pdf_text(r)
+
+    def test_every_template_exports_in_pdf_and_docx(self):
+        self.go_premium(self.user)
+        for slug in ("modern", "corporate-classic", "graduate-starter", "academic", "simple-ats"):
+            cv = self.cv_with(slug)
+            self.assertEqual(self.client.get(f"/api/cvs/{cv}/export/?format=pdf").status_code, 200, slug)
+            self.assertEqual(self.client.get(f"/api/cvs/{cv}/export/?format=docx").status_code, 200, slug)
+
+    def test_templates_really_look_different(self):
+        classic, _ = self.text_of("corporate-classic")
+        modern, _ = self.text_of("modern")
+        self.assertIn(b"Times-Roman", classic.content)
+        self.assertNotIn(b"Times-Roman", modern.content)
+        self.assertIn(b"Helvetica", modern.content)
+
+    def test_section_order_follows_the_template(self):
+        _, graduate = self.text_of("graduate-starter")
+        _, modern = self.text_of("modern")
+        self.assertLess(graduate.index("EDUCATION"), graduate.index("WORK EXPERIENCE"))
+        self.assertLess(modern.index("WORK EXPERIENCE"), modern.index("EDUCATION"))
+
+    def test_academic_template_renames_sections_and_keeps_case(self):
+        _, text = self.text_of("academic")
+        self.assertIn("Research & Projects", text)
+        self.assertIn("Survey Dashboard", text)
+
+    def test_unknown_or_missing_template_falls_back_to_modern(self):
+        cv = CVDocument.objects.create(user=self.user, title="x", template=None, content={})
+        self.assertEqual(self.client.get(f"/api/cvs/{cv.pk}/export/").status_code, 200)

@@ -6,17 +6,24 @@ from django.contrib.auth.models import User
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import generics, permissions
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from .ai import AIError, ai_enabled, generate_cv, generate_letter
 from .documents import make_docx, make_pdf
+from .emails import (send_password_reset_email, send_verification_email, user_from_reset_token,
+                     user_from_verify_token)
 from .models import ApplicationLetter, CVDocument, CVTemplate, Profile, Subscription
-from .serializers import (CVSerializer, LetterSerializer, ProfileSerializer, RegisterSerializer,
-                          SubscriptionSerializer, TemplateSerializer)
+from .security import revoke_all_tokens
+from .serializers import (ChangePasswordSerializer, CVSerializer, LetterSerializer, PasswordResetConfirmSerializer,
+                          PasswordResetRequestSerializer, ProfileSerializer, RegisterSerializer,
+                          SubscriptionSerializer, TemplateSerializer, _validated_new_password)
 from .usage import record_usage, usage_summary
 from .validators import clean_text
 
@@ -48,10 +55,106 @@ class RegisterView(generics.CreateAPIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "register"
 
+    def perform_create(self, serializer):
+        user = serializer.save()
+        send_verification_email(user)  # never raises; failures are logged
+
 
 class LoginView(TokenObtainPairView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
+
+
+class LogoutView(APIView):
+    """Revoke a refresh token. Always answers 200 so it is safe to call with an expired token."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, r):
+        token = r.data.get("refresh")
+        if isinstance(token, str) and token:
+            try:
+                RefreshToken(token).blacklist()
+            except TokenError:
+                pass
+        return Response({"detail": "Signed out."})
+
+
+class VerifyEmailView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "verify"
+
+    def post(self, r):
+        token = r.data.get("token")
+        user = user_from_verify_token(token) if isinstance(token, str) else None
+        if user is None:
+            return Response({"detail": "This verification link is invalid or has expired."}, status=400)
+        Profile.objects.filter(user=user).update(email_verified=True)
+        return Response({"detail": "Email verified."})
+
+
+class ResendVerificationView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [UserRateThrottle, ScopedRateThrottle]
+    throttle_scope = "verify"
+
+    def post(self, r):
+        if _profile(r.user).email_verified:
+            return Response({"detail": "Your email is already verified."})
+        send_verification_email(r.user)
+        return Response({"detail": "Verification email sent."})
+
+
+class PasswordResetRequestView(APIView):
+    """Always answers the same way, so it cannot be used to discover which emails have accounts."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "reset"
+
+    def post(self, r):
+        s = PasswordResetRequestSerializer(data=r.data)
+        s.is_valid(raise_exception=True)
+        user = User.objects.filter(email__iexact=s.validated_data["email"].strip(), is_active=True).first()
+        if user:
+            send_password_reset_email(user)
+        return Response({"detail": "If an account exists for that email, a reset link has been sent."})
+
+
+class PasswordResetConfirmView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "reset"
+
+    def post(self, r):
+        s = PasswordResetConfirmSerializer(data=r.data)
+        s.is_valid(raise_exception=True)
+        user = user_from_reset_token(s.validated_data["uid"], s.validated_data["token"])
+        if user is None:
+            return Response({"detail": "This reset link is invalid or has expired."}, status=400)
+        try:
+            _validated_new_password(s.validated_data["password"], user)
+        except ValidationError as exc:
+            return Response({"password": exc.detail}, status=400)
+        user.set_password(s.validated_data["password"])
+        user.save(update_fields=["password"])  # also invalidates this reset link
+        revoke_all_tokens(user)
+        return Response({"detail": "Password updated. You can now sign in."})
+
+
+class ChangePasswordView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, r):
+        s = ChangePasswordSerializer(data=r.data, context={"request": r})
+        s.is_valid(raise_exception=True)
+        r.user.set_password(s.validated_data["new_password"])
+        r.user.save(update_fields=["password"])
+        revoke_all_tokens(r.user)
+        return Response({"detail": "Password changed. Please sign in again."})
 
 
 class AccountView(APIView):
@@ -59,7 +162,8 @@ class AccountView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, r):
-        return Response({"username": r.user.get_username(), "email": r.user.email})
+        return Response({"username": r.user.get_username(), "email": r.user.email,
+                         "email_verified": _profile(r.user).email_verified})
 
     def delete(self, r):
         password = r.data.get("password")
@@ -67,6 +171,27 @@ class AccountView(APIView):
             return Response({"detail": "Password is incorrect."}, status=400)
         r.user.delete()  # cascades to profile, CVs, letters, subscription, usage
         return Response(status=204)
+
+
+class AccountExportView(APIView):
+    """Download everything we hold about the user, as JSON (a data-access request)."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, r):
+        p = _profile(r.user)
+        data = {
+            "account": {"username": r.user.get_username(), "email": r.user.email,
+                        "joined": r.user.date_joined, "email_verified": p.email_verified,
+                        "terms_accepted_at": p.terms_accepted_at},
+            "profile": ProfileSerializer(p).data,
+            "cvs": CVSerializer(CVDocument.objects.filter(user=r.user), many=True).data,
+            "letters": LetterSerializer(ApplicationLetter.objects.filter(user=r.user), many=True).data,
+            "subscription": SubscriptionSerializer(_subscription(r.user)).data,
+            "ai_usage": usage_summary(r.user),
+        }
+        response = Response(data)
+        response["Content-Disposition"] = 'attachment; filename="careerforge-my-data.json"'
+        return response
 
 
 class Health(APIView):
@@ -139,9 +264,13 @@ class _GenerateBase(APIView):
     kind = ""
 
     def quota_response(self, user):
-        """A 429 response if the user is out of AI generations this month (demo mode is free)."""
+        """A refusal if the user may not spend AI credits right now (demo mode is free)."""
         if not ai_enabled():
             return None
+        if settings.REQUIRE_VERIFIED_EMAIL and not user.is_staff and not _profile(user).email_verified:
+            return Response({"detail": "Please verify your email address before generating with AI. "
+                                       "Check your inbox, or request a new link.",
+                             "code": "email_not_verified"}, status=403)
         u = usage_summary(user)
         if u["remaining"] <= 0:
             return Response({"detail": f"You have used all {u['limit']} AI generations for this month.",
@@ -247,12 +376,13 @@ MIME = {"pdf": "application/pdf",
 
 def export_doc(request, obj, kind, fmt):
     sub = _subscription(request.user)
+    template = getattr(getattr(obj, "template", None), "slug", None)  # letters have no template
     if fmt == "docx" and not sub.is_active:
         # A watermark in an editable Word file is trivial to delete, so DOCX is a Premium feature.
         return Response({"detail": "DOCX export is available to Premium members. Free accounts can export PDF."},
                         status=403)
     maker = make_pdf if fmt == "pdf" else make_docx
-    data = maker(_profile(request.user), obj.content or {}, kind, not sub.is_active, request.user.email)
+    data = maker(_profile(request.user), obj.content or {}, kind, not sub.is_active, request.user.email, template)
     response = HttpResponse(data.getvalue(), content_type=MIME[fmt])
     response["Content-Disposition"] = f'attachment; filename="careerforge-{kind}-{obj.pk}.{fmt}"'
     return response
@@ -291,6 +421,7 @@ class Dashboard(APIView):
             "cv_count": CVDocument.objects.filter(user=r.user).count(),
             "letter_count": ApplicationLetter.objects.filter(user=r.user).count(),
             "profile_complete": bool(p and p.full_name),
+            "email_verified": bool(p and p.email_verified),
             "subscription": SubscriptionSerializer(_subscription(r.user)).data,
             "ai_usage": usage_summary(r.user),
         })
