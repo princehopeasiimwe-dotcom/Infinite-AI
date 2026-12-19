@@ -57,3 +57,11 @@
 .pw-wrap input{padding-right:42px}
 .pw-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:34px;height:34px;display:grid;place-items:center;border:0;background:none;color:#6b7f94;border-radius:6px}
 .pw-eye:hover,.pw-eye:focus-visible{background:#edf3f8;color:#1769aa;outline:none}
+/* --- Jobs --- */
+.jobs-search{margin-bottom:16px;flex-wrap:nowrap}.jobs-search input{flex:1}
+.job h2{font:700 16px Manrope;margin:0 0 3px}.job-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.match{flex:none;font-size:11px;font-weight:800;padding:5px 10px;border-radius:99px;background:#edf3f8;color:#42566c}
+.match.mid{background:#fff4d9;color:#8a6410}.match.high{background:#e2f5ec;color:#177350}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 2px}.chips span{font-size:11px;background:#eaf3fa;color:#1d5f94;padding:3px 9px;border-radius:99px}
+.excerpt{font-size:12px;line-height:1.6;color:#4d6176;margin:10px 0}
+.job-meta{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 12px}.job-meta span{display:inline-flex;align-items:center;gap:4px}
