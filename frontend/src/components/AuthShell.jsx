@@ -4,7 +4,7 @@ export default function AuthShell({ eyebrow = "YOUR CAREER, PRESENTED BETTER", h
   return (
     <div className="auth">
       <section className="auth-left">
-        <div className="brand">▣ Infinite AI <i>AI</i></div>
+        <div className="brand">▣ Infinite <i>AI</i></div>
         <div><small>{eyebrow}</small><h1>{heading}</h1><p>{text}</p></div>
         <small>© 2026 Infinite AI</small>
       </section>
