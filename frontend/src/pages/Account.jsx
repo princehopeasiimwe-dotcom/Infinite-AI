@@ -56,7 +56,7 @@ export default function Account() {
         <h2>Your data</h2>
         <p className="muted">Download everything we hold about you (profile, CVs, letters, subscription) as a file.</p>
         {dataMsg && <div className="error">{dataMsg}</div>}
-        <button className="secondary" onClick={() => { setDataMsg(""); downloadFile("/account/export/", "careerforge-my-data.json").catch((e) => setDataMsg(e.message)); }}>Download my data</button>
+        <button className="secondary" onClick={() => { setDataMsg(""); downloadFile("/account/export/", "infinite-ai-my-data.json").catch((e) => setDataMsg(e.message)); }}>Download my data</button>
       </section>
 
       <section className="panel danger-zone">
