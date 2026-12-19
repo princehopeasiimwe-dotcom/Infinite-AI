@@ -197,6 +197,20 @@ AI_VISION_MODEL = os.getenv("AI_VISION_MODEL", "").strip() or (
     "meta-llama/llama-4-scout-17b-16e-instruct" if AI_PROVIDER == "groq" else AI_MODEL)
 MAX_ADVERT_IMAGE_BYTES = env_int("MAX_ADVERT_IMAGE_BYTES", 5 * 1024 * 1024)
 AI_TIMEOUT_SECONDS = env_int("AI_TIMEOUT_SECONDS", 60)
+
+# --- Job feeds (ReliefWeb + Jooble) -------------------------------------------------------------
+# Both are optional: with no keys set, the Jobs page simply stays empty.
+RELIEFWEB_APPNAME = os.getenv("RELIEFWEB_APPNAME", "").strip()   # must be requested from ReliefWeb
+JOOBLE_API_KEY = os.getenv("JOOBLE_API_KEY", "").strip()         # free, requested from Jooble
+JOB_COUNTRY = os.getenv("JOB_COUNTRY", "Uganda").strip()
+# Jooble is queried once per keyword; free keys have a small request allowance, so keep the list short.
+JOOBLE_KEYWORDS = env_list("JOOBLE_KEYWORDS", "software developer,accountant,nurse,teacher,engineer,"
+                                              "marketing,administrator,finance")
+JOOBLE_MAX_QUERIES = env_int("JOOBLE_MAX_QUERIES", 6)
+JOB_FETCH_TIMEOUT = env_int("JOB_FETCH_TIMEOUT", 10)
+JOB_KEEP_DAYS = env_int("JOB_KEEP_DAYS", 60)
+# Secret that lets an external scheduler call POST /api/jobs/refresh/. Leave empty to disable that endpoint.
+JOBS_REFRESH_TOKEN = os.getenv("JOBS_REFRESH_TOKEN", "").strip()
 AI_MONTHLY_LIMIT_FREE = env_int("AI_MONTHLY_LIMIT_FREE", 5)
 AI_MONTHLY_LIMIT_PREMIUM = env_int("AI_MONTHLY_LIMIT_PREMIUM", 100)
 
