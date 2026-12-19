@@ -1,2 +1,55 @@
-import React,{useEffect,useState}from"react";import{Link}from"react-router-dom";import{FileText,Mail,UserRound,Crown,Sparkles}from"lucide-react";import api from"../api";
-export default function Dashboard(){const[d,D]=useState(null),[name,N]=useState("there");useEffect(()=>{api.get("/dashboard/").then(x=>D(x.data));api.get("/profile/").then(x=>N(x.data.full_name?.split(" ")[0]||"there"))},[]);return <><div className="title-row"><div><small>YOUR CAREER WORKSPACE</small><h1>Good to see you, {name}.</h1><p>Your next opportunity starts with a strong application.</p></div><Link className="primary" to="/builder"><Sparkles size={16}/> Create a CV</Link></div><div className="stats">{[[FileText,"CV documents",d?.cv_count??"—"],[Mail,"Application letters",d?.letter_count??"—"],[UserRound,"Profile",d?.profile_complete?"Started":"Complete"],[Crown,"Membership",d?.subscription?.is_active?"Premium":"Free"]].map(([I,t,v])=><div className="stat" key={t}><I/><small>{t}</small><b>{v}</b></div>)}</div><div className="cols"><section className="panel"><h2>Start creating</h2><Link className="action" to="/profile">Build your career profile <span>Add education, skills and experience →</span></Link><Link className="action" to="/builder">Generate a tailored CV <span>Target a specific role →</span></Link><Link className="action" to="/builder?type=letter">Write an application letter <span>Create a matching letter →</span></Link></section><section className="panel tinted"><Crown/><h2>Make every application count</h2><p>Free exports include a CareerForge watermark. Upgrade for clean document exports.</p><Link className="primary" to="/subscription">Explore membership</Link></section></div></>}
+import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { FileText, Mail, UserRound, Crown, Sparkles } from "lucide-react";
+import api from "../api";
+import { describeError } from "../errors";
+
+export default function Dashboard() {
+  const [d, setD] = useState(null);
+  const [name, setName] = useState("there");
+  const [err, setErr] = useState("");
+
+  const load = () => {
+    setErr("");
+    Promise.all([api.get("/dashboard/"), api.get("/profile/")])
+      .then(([a, b]) => { setD(a.data); setName(b.data.full_name?.split(" ")[0] || "there"); })
+      .catch((e) => setErr(describeError(e, "Could not load your dashboard.")));
+  };
+  useEffect(load, []);
+
+  const u = d?.ai_usage;
+  const tiles = [
+    [FileText, "CV documents", d?.cv_count ?? "—"],
+    [Mail, "Application letters", d?.letter_count ?? "—"],
+    [UserRound, "Profile", d ? (d.profile_complete ? "Complete" : "Incomplete") : "—"],
+    [Crown, "Membership", d ? (d.subscription?.is_active ? "Premium" : "Free") : "—"],
+  ];
+
+  return (
+    <>
+      <div className="title-row">
+        <div><small>YOUR CAREER WORKSPACE</small><h1>Good to see you, {name}.</h1><p>Your next opportunity starts with a strong application.</p></div>
+        <Link className="primary" to="/builder"><Sparkles size={16} /> Create a CV</Link>
+      </div>
+      {err && <div className="error">{err} <button className="secondary small" onClick={load}>Retry</button></div>}
+      <div className="stats">
+        {tiles.map(([Icon, title, value]) => <div className="stat" key={title}><Icon /><small>{title}</small><b>{value}</b></div>)}
+      </div>
+      <div className="cols">
+        <section className="panel">
+          <h2>Start creating</h2>
+          <Link className="action" to="/profile">Build your career profile <span>Add education, skills and experience →</span></Link>
+          <Link className="action" to="/builder">Generate a tailored CV <span>Target a specific role →</span></Link>
+          <Link className="action" to="/builder?type=letter">Write an application letter <span>Create a matching letter →</span></Link>
+        </section>
+        <section className="panel tinted">
+          <Crown />
+          <h2>Make every application count</h2>
+          {u && <p>AI generations this month: <b>{u.used} of {u.limit}</b> used.</p>}
+          <p>Free exports include a CareerForge watermark. Upgrade for clean PDF and Word exports.</p>
+          <Link className="primary" to="/subscription">Explore membership</Link>
+        </section>
+      </div>
+    </>
+  );
+}
