@@ -16,7 +16,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer
 
-WATERMARK_TEXT = "CAREERFORGE AI"
+WATERMARK_TEXT = "INFINITE AI"
 
 # key -> (default title, kind)
 SECTIONS = {
