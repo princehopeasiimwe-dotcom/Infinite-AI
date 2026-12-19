@@ -193,7 +193,7 @@ class AccountExportView(APIView):
             "ai_usage": usage_summary(r.user),
         }
         response = Response(data)
-        response["Content-Disposition"] = 'attachment; filename="careerforge-my-data.json"'
+        response["Content-Disposition"] = 'attachment; filename="infinite-ai-my-data.json"'
         return response
 
 
@@ -387,7 +387,7 @@ def export_doc(request, obj, kind, fmt):
     maker = make_pdf if fmt == "pdf" else make_docx
     data = maker(_profile(request.user), obj.content or {}, kind, not sub.is_active, request.user.email, template)
     response = HttpResponse(data.getvalue(), content_type=MIME[fmt])
-    response["Content-Disposition"] = f'attachment; filename="careerforge-{kind}-{obj.pk}.{fmt}"'
+    response["Content-Disposition"] = f'attachment; filename="infinite-ai-{kind}-{obj.pk}.{fmt}"'
     return response
 
 
