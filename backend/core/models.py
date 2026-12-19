@@ -20,6 +20,8 @@ class Profile(models.Model):
     projects = models.JSONField(default=list, blank=True)
     languages = models.JSONField(default=list, blank=True)
     references = models.JSONField(default=list, blank=True)
+    email_verified = models.BooleanField(default=False)
+    terms_accepted_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
