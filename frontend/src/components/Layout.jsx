@@ -1,12 +1,13 @@
 import React from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { FileText, LayoutDashboard, UserRound, FolderOpen, Crown, LogOut, Sparkles, Settings } from "lucide-react";
+import { Briefcase, FileText, LayoutDashboard, UserRound, FolderOpen, Crown, LogOut, Sparkles, Settings } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import VerifyBanner from "./VerifyBanner";
 
 const links = [
   [LayoutDashboard, "Overview", "/dashboard"],
   [UserRound, "My profile", "/profile"],
+  [Briefcase, "Jobs for you", "/jobs"],
   [Sparkles, "Create documents", "/builder"],
   [FolderOpen, "My documents", "/documents"],
   [Crown, "Subscription", "/subscription"],
