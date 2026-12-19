@@ -1,4 +1,77 @@
-import React,{useEffect,useState}from"react";import api from"../api";
-const empty={full_name:"",phone:"",location:"",headline:"",website:"",linkedin:"",career_level:"graduate",professional_summary:"",education:[],experience:[],skills:[],certifications:[],projects:[],languages:[],references:[]};
-function ListEditor({title,value=[],set,fields}){const rows=Array.isArray(value)?value:[];return <section className="subsection"><div className="subhead"><h3>{title}</h3><button type="button" className="secondary small" onClick={()=>set([...rows,Object.fromEntries(fields.map(k=>[k,""]))])}>+ Add</button></div>{rows.map((r,i)=><div className="array" key={i}><button type="button" className="remove" onClick={()=>set(rows.filter((_,n)=>n!==i))}>Remove</button><div className="grid">{fields.map(k=><label key={k}>{k.replace("_"," ")}<input value={r[k]||""} onChange={e=>set(rows.map((x,n)=>n===i?{...x,[k]:e.target.value}:x))}/></label>)}</div></div>)}</section>}
-export default function Profile(){const[f,S]=useState(empty),[msg,M]=useState("");useEffect(()=>{api.get("/profile/").then(r=>S({...empty,...r.data}))},[]);const set=(k,v)=>S(p=>({...p,[k]:v}));const save=async e=>{e.preventDefault();try{await api.patch("/profile/",f);M("Profile saved successfully.")}catch{M("Could not save profile. Check your entries.")}};return <form onSubmit={save}><div className="title-row"><div><small>YOUR INFORMATION</small><h1>Career profile</h1><p>Add information once and reuse it across your CVs.</p></div><button className="primary">Save profile</button></div>{msg&&<div className="success">{msg}</div>}<section className="panel"><h2>Personal details</h2><div className="grid"><label>Full name<input required value={f.full_name} onChange={e=>set("full_name",e.target.value)}/></label><label>Phone<input value={f.phone} onChange={e=>set("phone",e.target.value)}/></label><label>Location<input placeholder="Kampala, Uganda" value={f.location} onChange={e=>set("location",e.target.value)}/></label><label>Professional headline<input value={f.headline} onChange={e=>set("headline",e.target.value)}/></label><label>Website<input value={f.website} onChange={e=>set("website",e.target.value)}/></label><label>LinkedIn<input value={f.linkedin} onChange={e=>set("linkedin",e.target.value)}/></label><label>Career level<select value={f.career_level} onChange={e=>set("career_level",e.target.value)}><option value="student">Student</option><option value="graduate">Fresh graduate</option><option value="experienced">Experienced professional</option><option value="executive">Senior / executive</option></select></label><label className="full">Professional summary<textarea rows="4" value={f.professional_summary} onChange={e=>set("professional_summary",e.target.value)}/></label></div></section><section className="panel"><ListEditor title="Education" value={f.education} set={v=>set("education",v)} fields={["degree","institution","start_date","end_date","details"]}/><ListEditor title="Work experience" value={f.experience} set={v=>set("experience",v)} fields={["role","company","start_date","end_date","description"]}/><label>Skills (comma separated)<textarea rows="2" value={(f.skills||[]).join(", ")} onChange={e=>set("skills",e.target.value.split(",").map(x=>x.trim()).filter(Boolean))}/></label><label>Certifications (comma separated)<textarea rows="2" value={(f.certifications||[]).join(", ")} onChange={e=>set("certifications",e.target.value.split(",").map(x=>x.trim()).filter(Boolean))}/></label><label>Languages (comma separated)<textarea rows="2" value={(f.languages||[]).join(", ")} onChange={e=>set("languages",e.target.value.split(",").map(x=>x.trim()).filter(Boolean))}/></label><ListEditor title="Projects" value={f.projects} set={v=>set("projects",v)} fields={["title","role","description"]}/><ListEditor title="References" value={f.references} set={v=>set("references",v)} fields={["name","position","contact"]}/></section><button className="primary">Save profile</button></form>}
+import React, { useEffect, useState } from "react";
+import api from "../api";
+import { describeError } from "../errors";
+import ListEditor, { ListText } from "../components/ListEditor";
+
+const empty = { full_name: "", phone: "", location: "", headline: "", website: "", linkedin: "", career_level: "graduate", professional_summary: "", education: [], experience: [], skills: [], certifications: [], projects: [], languages: [], references: [] };
+const withScheme = (v) => (v && !/^https?:\/\//i.test(v.trim()) ? `https://${v.trim()}` : v.trim());
+
+export default function Profile() {
+  const [f, setF] = useState(empty);
+  const [loaded, setLoaded] = useState(false);
+  const [msg, setMsg] = useState(null); // {ok, text}
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api.get("/profile/").then((r) => { setF({ ...empty, ...r.data }); setLoaded(true); })
+      .catch((e) => setMsg({ ok: false, text: describeError(e, "Could not load your profile.") }));
+  }, []);
+
+  const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
+  const text = (k) => ({ value: f[k] || "", onChange: (e) => set(k, e.target.value) });
+
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true); setMsg(null);
+    const payload = { ...f, website: withScheme(f.website || ""), linkedin: withScheme(f.linkedin || "") };
+    ["id", "email_verified", "terms_accepted_at"].forEach((k) => delete payload[k]); // server-controlled
+    try {
+      const { data } = await api.patch("/profile/", payload);
+      setF({ ...empty, ...data });
+      setMsg({ ok: true, text: "Profile saved successfully." });
+    } catch (x) { setMsg({ ok: false, text: describeError(x, "Could not save your profile. Check your entries.") }); }
+    finally { setBusy(false); window.scrollTo({ top: 0, behavior: "smooth" }); }
+  };
+
+  if (!loaded && !msg) return <p className="muted">Loading your profile…</p>;
+  if (!loaded) return <div className="error">{msg.text}</div>;
+
+  return (
+    <form onSubmit={save}>
+      <div className="title-row">
+        <div><small>YOUR INFORMATION</small><h1>Career profile</h1><p>Add information once and reuse it across your CVs.</p></div>
+        <button className="primary" disabled={busy}>{busy ? "Saving…" : "Save profile"}</button>
+      </div>
+      {msg && <div className={msg.ok ? "success" : "error"}>{msg.text}</div>}
+      <section className="panel">
+        <h2>Personal details</h2>
+        <div className="grid">
+          <label>Full name<input required {...text("full_name")} /></label>
+          <label>Phone<input {...text("phone")} /></label>
+          <label>Location<input placeholder="Kampala, Uganda" {...text("location")} /></label>
+          <label>Professional headline<input {...text("headline")} /></label>
+          <label>Website<input placeholder="yoursite.com" {...text("website")} /></label>
+          <label>LinkedIn<input placeholder="linkedin.com/in/yourname" {...text("linkedin")} /></label>
+          <label>Career level
+            <select value={f.career_level} onChange={(e) => set("career_level", e.target.value)}>
+              <option value="student">Student</option><option value="graduate">Fresh graduate</option>
+              <option value="experienced">Experienced professional</option><option value="executive">Senior / executive</option>
+            </select>
+          </label>
+          <label className="full">Professional summary<textarea rows="4" {...text("professional_summary")} /></label>
+        </div>
+      </section>
+      <section className="panel">
+        <ListEditor title="Education" value={f.education} set={(v) => set("education", v)} fields={["degree", "institution", "location", "start_date", "end_date", "details"]} />
+        <ListEditor title="Work experience" value={f.experience} set={(v) => set("experience", v)} fields={["role", "company", "location", "start_date", "end_date", "description"]} />
+        <ListText label="Skills (comma separated)" value={f.skills} onChange={(v) => set("skills", v)} />
+        <ListText label="Certifications (comma separated)" value={f.certifications} onChange={(v) => set("certifications", v)} />
+        <ListText label="Languages (comma separated)" value={f.languages} onChange={(v) => set("languages", v)} />
+        <ListEditor title="Projects" value={f.projects} set={(v) => set("projects", v)} fields={["title", "role", "description"]} />
+        <ListEditor title="References" value={f.references} set={(v) => set("references", v)} fields={["name", "position", "contact"]} />
+        <p className="muted">Referee details are kept on our servers and printed on your CV. They are never sent to the AI.</p>
+      </section>
+      <button className="primary" disabled={busy}>{busy ? "Saving…" : "Save profile"}</button>
+    </form>
+  );
+}
