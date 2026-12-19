@@ -47,7 +47,7 @@ export default function Dashboard() {
           <Crown />
           <h2>Make every application count</h2>
           {u && <p>AI generations this month: <b>{u.used} of {u.limit}</b> used.</p>}
-          <p>Free exports include a CareerForge watermark. Upgrade for clean PDF and Word exports.</p>
+          <p>Free exports include an Infinite AI watermark. Upgrade for clean PDF and Word exports.</p>
           <Link className="primary" to="/subscription">Explore membership</Link>
         </section>
       </div>

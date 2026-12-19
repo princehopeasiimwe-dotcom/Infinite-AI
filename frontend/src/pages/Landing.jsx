@@ -23,7 +23,7 @@ export default function Landing() {
   return (
     <div className="landing">
       <header className="land-top">
-        <Link to="/" className="land-brand"><span className="brand-icon"><FileText size={18} /></span> INFINITE <i>AI</i></Link>
+        <Link to="/" className="land-brand"><span className="brand-icon"><FileText size={18} /></span>Infinite <i>AI</i></Link>
         <nav>
           {user
             ? <Link className="primary" to="/dashboard">Open my workspace</Link>
@@ -60,7 +60,7 @@ export default function Landing() {
         <p>The AI can reword and organise what you give it, but your employers, schools, dates and certificates stay exactly as you entered them. You review everything before you download.</p>
       </section>
 
-      <footer className="land-foot">© 2026 INFINITE AI</footer>
+      <footer className="land-foot">© 2026 Infinite AI</footer>
     </div>
   );
 }
