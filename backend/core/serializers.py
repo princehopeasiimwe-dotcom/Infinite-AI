@@ -1,7 +1,9 @@
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 
 from .models import ApplicationLetter, CVDocument, CVTemplate, Profile, Subscription
@@ -12,10 +14,11 @@ class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, style={"input_type": "password"})
     full_name = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=180)
     email = serializers.EmailField(required=True)
+    accept_terms = serializers.BooleanField(write_only=True, required=False, default=False)
 
     class Meta:
         model = User
-        fields = ("id", "username", "email", "password", "full_name")
+        fields = ("id", "username", "email", "password", "full_name", "accept_terms")
 
     def validate_username(self, value):
         value = value.strip()
@@ -35,21 +38,62 @@ class RegisterSerializer(serializers.ModelSerializer):
             validate_password(attrs["password"], user=candidate)
         except DjangoValidationError as exc:
             raise serializers.ValidationError({"password": list(exc.messages)})
+        if settings.REQUIRE_TERMS_ACCEPTANCE and not attrs.get("accept_terms"):
+            raise serializers.ValidationError({"accept_terms": "You must accept the terms and privacy policy."})
         return attrs
 
     @transaction.atomic
     def create(self, validated_data):
         name = validated_data.pop("full_name", "").strip()
+        accepted = validated_data.pop("accept_terms", False)
         user = User.objects.create_user(**validated_data)  # signal creates Profile + Subscription
+        updates = {}
         if name:
-            Profile.objects.filter(user=user).update(full_name=name)
+            updates["full_name"] = name
+        if accepted:
+            updates["terms_accepted_at"] = timezone.now()
+        if updates:
+            Profile.objects.filter(user=user).update(**updates)
         return user
+
+
+def _validated_new_password(value, user):
+    try:
+        validate_password(value, user=user)
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError(list(exc.messages))
+    return value
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    password = serializers.CharField(write_only=True)
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    old_password = serializers.CharField(write_only=True)
+    new_password = serializers.CharField(write_only=True)
+
+    def validate_old_password(self, value):
+        if not self.context["request"].user.check_password(value):
+            raise serializers.ValidationError("Current password is incorrect.")
+        return value
+
+    def validate_new_password(self, value):
+        return _validated_new_password(value, self.context["request"].user)
 
 
 class ProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = Profile
         exclude = ("user", "updated_at")
+        # Server-controlled: a user must never be able to mark themselves verified.
+        read_only_fields = ("email_verified", "terms_accepted_at")
 
     def validate_education(self, v): return clean_profile_list("education", v)
     def validate_experience(self, v): return clean_profile_list("experience", v)
