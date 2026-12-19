@@ -7,6 +7,7 @@ from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import generics, permissions
 from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
@@ -15,7 +16,7 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from .ai import AIError, ai_enabled, generate_cv, generate_letter
+from .ai import AIError, ai_enabled, generate_cv, generate_letter, read_advert
 from .documents import make_docx, make_pdf
 from .emails import (send_password_reset_email, send_verification_email, user_from_reset_token,
                      user_from_verify_token)
@@ -163,7 +164,9 @@ class AccountView(APIView):
 
     def get(self, r):
         return Response({"username": r.user.get_username(), "email": r.user.email,
-                         "email_verified": _profile(r.user).email_verified})
+                         "email_verified": _profile(r.user).email_verified,
+                         # The frontend only nags about verification when it actually blocks AI generation.
+                         "verification_required": bool(settings.REQUIRE_VERIFIED_EMAIL and ai_enabled())})
 
     def delete(self, r):
         password = r.data.get("password")
@@ -409,6 +412,47 @@ class CVExport(_ExportBase):
 
 class LetterExport(_ExportBase):
     model, kind = ApplicationLetter, "letter"
+
+
+def _image_type(head):
+    """The real image type from the file's first bytes (the filename and declared type are not trusted)."""
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+class ReadAdvert(APIView):
+    """Photo or flyer of a job advert in, job title / company / description text out.
+    Does not use up a monthly generation: the user reviews the text, then generates as usual."""
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [UserRateThrottle, ScopedRateThrottle]
+    throttle_scope = "ai"
+    parser_classes = [MultiPartParser]
+
+    def post(self, r):
+        upload = r.FILES.get("image")
+        if upload is None:
+            return Response({"detail": "Please choose a photo or image of the advert."}, status=400)
+        if upload.size > settings.MAX_ADVERT_IMAGE_BYTES:
+            return Response({"detail": "That image is too large. Please use one under "
+                                       f"{settings.MAX_ADVERT_IMAGE_BYTES // (1024 * 1024)} MB."}, status=400)
+        data = upload.read()
+        mime = _image_type(data[:16])
+        if not mime:
+            return Response({"detail": "Unsupported file. Please upload a JPG, PNG or WebP image."}, status=400)
+        if ai_enabled() and settings.REQUIRE_VERIFIED_EMAIL and not r.user.is_staff \
+                and not _profile(r.user).email_verified:
+            return Response({"detail": "Please verify your email address before using AI.",
+                             "code": "email_not_verified"}, status=403)
+        try:
+            return Response(read_advert(data, mime))
+        except AIError:
+            return Response({"detail": "Could not read the advert right now. Please try again, "
+                                       "or paste the text instead."}, status=502)
 
 
 # --- Dashboard -------------------------------------------------------------------------------
