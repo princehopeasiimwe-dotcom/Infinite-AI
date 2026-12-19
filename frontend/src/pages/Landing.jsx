@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { Camera, FileText, FolderOpen, PenLine, ShieldCheck, Sparkles, UserRound } from "lucide-react";
+import { Briefcase, Camera, FileText, FolderOpen, PenLine, ShieldCheck, Sparkles, UserRound } from "lucide-react";
 import { useAuth } from "../AuthContext";
 
 // Public home page. Nothing here needs an account: signing in is only asked for when a card is opened.
@@ -8,6 +8,7 @@ const CARDS = [
   [Sparkles, "Create a tailored CV", "Paste a job description and get a CV matched to that role.", "/builder"],
   [Camera, "Snap or upload a job advert", "Photograph a notice or upload a flyer. We read it and fill in the job for you.", "/builder?advert=1"],
   [PenLine, "Write an application letter", "A cover letter for the job, based on your own details.", "/builder?type=letter"],
+  [Briefcase, "Jobs for you", "Vacancies in Uganda that match your profile, with one-click applications.", "/jobs"],
   [UserRound, "Add your details", "Save your education, experience and skills once and reuse them for every application.", "/profile"],
   [FolderOpen, "My documents", "Open, edit and download the CVs and letters you made.", "/documents"],
 ];
