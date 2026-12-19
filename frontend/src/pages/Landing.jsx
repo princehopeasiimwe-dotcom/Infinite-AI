@@ -60,7 +60,7 @@ export default function Landing() {
         <p>The AI can reword and organise what you give it, but your employers, schools, dates and certificates stay exactly as you entered them. You review everything before you download.</p>
       </section>
 
-      <footer className="land-foot">© 2026 CareerForge AI</footer>
+      <footer className="land-foot">© 2026 INFINITE AI</footer>
     </div>
   );
 }
