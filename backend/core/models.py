@@ -97,3 +97,26 @@ class AIUsage(models.Model):
 
     def __str__(self):
         return f"{self.user} {self.kind} {self.created_at:%Y-%m-%d}"
+
+
+class Job(models.Model):
+    """A vacancy collected from an outside job feed. We store a normalised copy and always link back to the source."""
+    source = models.CharField(max_length=20)            # "reliefweb" or "jooble"
+    external_id = models.CharField(max_length=120)
+    title = models.CharField(max_length=255)
+    company = models.CharField(max_length=255, blank=True)
+    location = models.CharField(max_length=255, blank=True)
+    description = models.TextField(blank=True)
+    url = models.URLField(max_length=1000)
+    posted_at = models.DateTimeField(null=True, blank=True)
+    closing_at = models.DateTimeField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    fetched_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["source", "external_id"], name="unique_job_per_source")]
+        indexes = [models.Index(fields=["is_active", "-posted_at"])]
+
+    def __str__(self):
+        return f"{self.title} ({self.source})"
