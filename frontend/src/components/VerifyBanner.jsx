@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import api from "../api";
 import { describeError } from "../errors";
 
-// Shown on every page until the email address is verified.
+// Shown until the email address is verified, but only if the server requires it.
 export default function VerifyBanner() {
   const [account, setAccount] = useState(null);
   const [msg, setMsg] = useState("");
@@ -17,7 +17,8 @@ export default function VerifyBanner() {
     finally { setBusy(false); }
   };
 
-  if (!account || account.email_verified) return null;
+  // Only nag when verification actually blocks AI generation on this server.
+  if (!account || account.email_verified || !account.verification_required) return null;
   return (
     <div className="banner">
       <span>Your email address ({account.email}) is not verified yet. Verify it to generate documents with AI.</span>
