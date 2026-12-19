@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../AuthContext";
 import { describeError } from "../errors";
 import AuthShell from "../components/AuthShell";
@@ -7,11 +7,12 @@ import AuthShell from "../components/AuthShell";
 export default function Register() {
   const { register, user } = useAuth();
   const nav = useNavigate();
+  const location = useLocation();
   const [f, setF] = useState({ full_name: "", username: "", email: "", password: "" });
   const [terms, setTerms] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  if (user) return <Navigate to="/" replace />;
+  if (user) return <Navigate to="/dashboard" replace />;
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   const go = async (e) => {
@@ -38,7 +39,7 @@ export default function Register() {
           <span>I agree to the terms of use and privacy policy, and that my profile data is processed to create my documents.</span>
         </label>
         <button className="primary wide" disabled={busy}>{busy ? "Creating account…" : "Create account"}</button>
-        <p className="switch">Already registered? <Link to="/login">Sign in</Link></p>
+        <p className="switch">Already registered? <Link to="/login" state={location.state}>Sign in</Link></p>
       </form>
     </AuthShell>
   );
