@@ -73,7 +73,8 @@ export default function DocPreview({ kind, content = {}, profile = {}, email = "
           </>
         ) : (
           <div className="pv-letter">
-            {c.recipient && <p>{c.recipient}</p>}
+            {c.date && <p>{c.date}</p>}
+            {(c.recipient || c.recipient_address) && <p style={{ whiteSpace: "pre-line" }}>{[c.recipient, c.recipient_address].filter(Boolean).join("\n")}</p>}
             {c.subject && <p><b>{c.subject}</b></p>}
             {c.greeting && <p>{c.greeting}</p>}
             {list(c.paragraphs).map((p, i) => <p key={i}>{p}</p>)}
