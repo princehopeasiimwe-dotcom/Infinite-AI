@@ -93,7 +93,7 @@ export default function Editor() {
       ) : (
         <section className="panel">
           <div className="grid">
-            {field("recipient", "Recipient")}{field("subject", "Subject")}{field("greeting", "Greeting")}{field("closing", "Closing")}{field("signature", "Signature")}
+            {field("date", "Date")}{field("recipient", "Recipient")}{field("recipient_address", "Recipient address (only if the advert gives one)", true)}{field("subject", "Subject")}{field("greeting", "Greeting")}{field("closing", "Closing")}{field("signature", "Signature")}
           </div>
           <ListText label="Letter body (separate paragraphs with a blank line)" rows={12} split={/\n\s*\n/} join={"\n\n"} value={c.paragraphs} onChange={(v) => setC("paragraphs", v)} />
         </section>
