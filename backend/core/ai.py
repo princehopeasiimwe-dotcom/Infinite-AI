@@ -100,6 +100,9 @@ def _call_model(system, payload, name, schema):
             response_format={"type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema}},
         )
         data = json.loads(response.choices[0].message.content)
+        usage = getattr(response, "usage", None)  # for spotting cost spikes in the logs
+        logger.info("AI call ok model=%s prompt_tokens=%s completion_tokens=%s", settings.AI_MODEL,
+                    getattr(usage, "prompt_tokens", "?"), getattr(usage, "completion_tokens", "?"))
     except Exception as exc:  # network, auth, rate limit, bad JSON...
         logger.exception("AI request failed")
         raise AIError("AI request failed") from exc
