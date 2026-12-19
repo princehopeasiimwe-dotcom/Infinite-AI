@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../AuthContext";
 import { describeError } from "../errors";
 import AuthShell from "../components/AuthShell";
+import PasswordInput from "../components/PasswordInput";
 
 export default function Register() {
   const { register, user } = useAuth();
@@ -32,7 +33,7 @@ export default function Register() {
         <label>Full name<input required autoComplete="name" value={f.full_name} onChange={set("full_name")} /></label>
         <label>Username<input required autoComplete="username" value={f.username} onChange={set("username")} /></label>
         <label>Email<input required type="email" autoComplete="email" value={f.email} onChange={set("email")} /></label>
-        <label>Password<input required minLength="8" type="password" autoComplete="new-password" value={f.password} onChange={set("password")} />
+        <label>Password<PasswordInput required minLength="8" autoComplete="new-password" value={f.password} onChange={set("password")} />
           <span className="muted">At least 8 characters. Avoid common passwords and anything similar to your name or email.</span>
         </label>
         <label className="check"><input type="checkbox" required checked={terms} onChange={(e) => setTerms(e.target.checked)} />
