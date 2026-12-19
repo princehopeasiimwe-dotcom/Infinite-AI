@@ -1,2 +1,45 @@
-import React,{useState}from"react";import{Link,useNavigate}from"react-router-dom";import{useAuth}from"../AuthContext";
-export default function Register(){const{register}=useAuth(),nav=useNavigate(),[f,S]=useState({full_name:"",username:"",email:"",password:""}),[err,E]=useState("");const go=async e=>{e.preventDefault();try{await register(f);nav("/profile")}catch(x){E(JSON.stringify(x.response?.data||"Registration failed"))}};return <div className="auth"><section className="auth-left"><div className="brand">▣ CareerForge <i>AI</i></div><div><small>START BUILDING YOUR CAREER STORY</small><h1>Your experience deserves to stand out.</h1><p>One profile. Multiple tailored CVs. Better-prepared applications.</p></div><small>© 2026 CareerForge AI</small></section><section className="auth-right"><form onSubmit={go}><h2>Create your account</h2><p>Start with your basic details.</p>{err&&<div className="error">{err}</div>}<label>Full name<input required value={f.full_name} onChange={e=>S({...f,full_name:e.target.value})}/></label><label>Username<input required value={f.username} onChange={e=>S({...f,username:e.target.value})}/></label><label>Email<input required type="email" value={f.email} onChange={e=>S({...f,email:e.target.value})}/></label><label>Password<input required minLength="8" type="password" value={f.password} onChange={e=>S({...f,password:e.target.value})}/></label><button className="primary wide">Create account</button><p className="switch">Already registered? <Link to="/login">Sign in</Link></p></form></section></div>}
+import React, { useState } from "react";
+import { Link, Navigate, useNavigate } from "react-router-dom";
+import { useAuth } from "../AuthContext";
+import { describeError } from "../errors";
+import AuthShell from "../components/AuthShell";
+
+export default function Register() {
+  const { register, user } = useAuth();
+  const nav = useNavigate();
+  const [f, setF] = useState({ full_name: "", username: "", email: "", password: "" });
+  const [terms, setTerms] = useState(false);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (user) return <Navigate to="/" replace />;
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+
+  const go = async (e) => {
+    e.preventDefault();
+    setBusy(true); setErr("");
+    try { await register({ ...f, username: f.username.trim(), email: f.email.trim(), accept_terms: terms }); nav("/profile"); }
+    catch (x) { setErr(describeError(x, "Registration failed. Please check your details.")); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <AuthShell eyebrow="START BUILDING YOUR CAREER STORY" heading="Your experience deserves to stand out." text="One profile. Multiple tailored CVs. Better-prepared applications.">
+      <form onSubmit={go}>
+        <h2>Create your account</h2>
+        <p>Start with your basic details. We will email you a link to verify your address.</p>
+        {err && <div className="error">{err}</div>}
+        <label>Full name<input required autoComplete="name" value={f.full_name} onChange={set("full_name")} /></label>
+        <label>Username<input required autoComplete="username" value={f.username} onChange={set("username")} /></label>
+        <label>Email<input required type="email" autoComplete="email" value={f.email} onChange={set("email")} /></label>
+        <label>Password<input required minLength="8" type="password" autoComplete="new-password" value={f.password} onChange={set("password")} />
+          <span className="muted">At least 8 characters. Avoid common passwords and anything similar to your name or email.</span>
+        </label>
+        <label className="check"><input type="checkbox" required checked={terms} onChange={(e) => setTerms(e.target.checked)} />
+          <span>I agree to the terms of use and privacy policy, and that my profile data is processed to create my documents.</span>
+        </label>
+        <button className="primary wide" disabled={busy}>{busy ? "Creating account…" : "Create account"}</button>
+        <p className="switch">Already registered? <Link to="/login">Sign in</Link></p>
+      </form>
+    </AuthShell>
+  );
+}
