@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { FileText, Mail, Download, Lock } from "lucide-react";
 import api from "../api";
 import { describeError } from "../errors";
@@ -8,7 +8,8 @@ import { downloadFile } from "../lib/download";
 export default function Documents() {
   const [cvs, setCvs] = useState([]);
   const [letters, setLetters] = useState([]);
-  const [tab, setTab] = useState("cv");
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(params.get("tab") === "letter" ? "letter" : "cv");
   const [premium, setPremium] = useState(false);
   const [state, setState] = useState("loading"); // loading | ready | error
   const [msg, setMsg] = useState("");
