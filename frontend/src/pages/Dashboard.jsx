@@ -19,10 +19,10 @@ export default function Dashboard() {
 
   const u = d?.ai_usage;
   const tiles = [
-    [FileText, "CV documents", d?.cv_count ?? "—"],
-    [Mail, "Application letters", d?.letter_count ?? "—"],
-    [UserRound, "Profile", d ? (d.profile_complete ? "Complete" : "Incomplete") : "—"],
-    [Crown, "Membership", d ? (d.subscription?.is_active ? "Premium" : "Free") : "—"],
+    [FileText, "CV documents", d?.cv_count ?? "—", "/documents"],
+    [Mail, "Application letters", d?.letter_count ?? "—", "/documents?tab=letter"],
+    [UserRound, "Profile", d ? (d.profile_complete ? "Complete" : "Incomplete") : "—", "/profile"],
+    [Crown, "Membership", d ? (d.subscription?.is_active ? "Premium" : "Free") : "—", "/subscription"],
   ];
 
   return (
@@ -33,7 +33,7 @@ export default function Dashboard() {
       </div>
       {err && <div className="error">{err} <button className="secondary small" onClick={load}>Retry</button></div>}
       <div className="stats">
-        {tiles.map(([Icon, title, value]) => <div className="stat" key={title}><Icon /><small>{title}</small><b>{value}</b></div>)}
+        {tiles.map(([Icon, title, value, to]) => <Link className="stat clickable" to={to} key={title}><Icon /><small>{title}</small><b>{value}</b></Link>)}
       </div>
       <div className="cols">
         <section className="panel">
